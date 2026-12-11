@@ -455,6 +455,39 @@ class AppRouter implements AppRouterInterface
     }
 
     /**
+     * Регистрирует правило маршрута: имя роута (если задано) + запись в $rules.
+     *
+     * @param string $httpMethod
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
+     * @return void
+     */
+    private static function registerRule(string $httpMethod, string $route, mixed $handler, ?string $name): void
+    {
+        if ($name !== null) {
+            self::$route_names[$name] = self::$current_prefix . $route;
+        }
+
+        $key = self::getInternalRuleKey($httpMethod, $handler, $route);
+
+        self::$rules[$key] = [
+            'httpMethod'    =>  $httpMethod,
+            'route'         =>  self::$current_prefix . $route,
+            'handler'       =>  $handler,
+            'namespace'     =>  self::$current_namespace,
+            'name'          =>  $name,
+            'middlewares'   =>  [
+                'before'    =>  clone self::$stack_middlewares_before,
+                'after'     =>  clone self::$stack_middlewares_after
+            ],
+            // frame[0] — вызов registerRule(), frame[1] — вызов публичного метода,
+            // из которого зарегистрирован роут
+            'backtrace'     =>  debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]
+        ];
+    }
+
+    /**
      * Общий метод создания роута
      *
      * @param string $httpMethod
@@ -469,24 +502,7 @@ class AppRouter implements AppRouterInterface
             return;
         }
 
-        $key = self::getInternalRuleKey($httpMethod, $handler, $route);
-
-        if ($name !== null) {
-            self::$route_names[$name] = self::$current_prefix . $route;
-        }
-
-        self::$rules[$key] = [
-            'httpMethod' => $httpMethod,
-            'route' => self::$current_prefix . $route,
-            'handler' => $handler,
-            'namespace' => self::$current_namespace,
-            'name' => $name,
-            'middlewares' => [
-                'before' => clone self::$stack_middlewares_before,
-                'after' => clone self::$stack_middlewares_after
-            ],
-            'backtrace' => debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1)[0]
-        ];
+        self::registerRule($httpMethod, $route, $handler, $name);
     }
 
 
@@ -531,29 +547,12 @@ class AppRouter implements AppRouterInterface
             return;
         }
 
-        if (!is_null($name)) {
-            self::$route_names[ $name ] = self::$current_prefix . $route;
-        }
-
         foreach (self::ALL_HTTP_METHODS as $method) {
             if (!is_null($name)) {
                 self::$route_names["{$method}.{$name}"] = self::$current_prefix . $route;
             }
 
-            $key = self::getInternalRuleKey($method, $handler, $route);
-
-            self::$rules[ $key ] = [
-                'httpMethod'    =>  $method,
-                'route'         =>  self::$current_prefix . $route,
-                'handler'       =>  $handler,
-                'namespace'     =>  self::$current_namespace,
-                'name'          =>  $name,
-                'middlewares'   =>  [
-                    'before'    =>  clone self::$stack_middlewares_before,
-                    'after'     =>  clone self::$stack_middlewares_after
-                ],
-                'backtrace'     =>  debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1)[0]
-            ];
+            self::registerRule($method, $route, $handler, $name);
         }
     }
 
@@ -563,34 +562,8 @@ class AppRouter implements AppRouterInterface
             return;
         }
 
-        $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1)[0];
-        $methods = (array)$httpMethod;
-
-        foreach ($methods as $method) {
-            $httpMethod = $method;
-            $key = self::getInternalRuleKey($httpMethod, $handler, $route);
-
-            if (!is_null($name)) {
-                self::$route_names[$name] = self::$current_prefix . $route;
-            }
-
-            self::$rules[ $key ] = [
-                'httpMethod'    =>  $method,
-                'route'         =>  self::$current_prefix . $route,
-                'handler'       =>  $handler,
-                'namespace'     =>  self::$current_namespace,
-                'name'          =>  $name,
-                'middlewares'   =>  [
-                    'before'    =>  clone self::$stack_middlewares_before,
-                    'after'     =>  clone self::$stack_middlewares_after
-                ],
-                'backtrace'     =>  $backtrace
-            ];
-        }
-
-
-        if (!is_null($name)) {
-            self::$route_names[$name] = self::$current_prefix . $route;
+        foreach ((array)$httpMethod as $method) {
+            self::registerRule($method, $route, $handler, $name);
         }
     }
 
@@ -757,25 +730,13 @@ class AppRouter implements AppRouterInterface
 
         // dispatch errors
         if ($state === Dispatcher::NOT_FOUND) {
-            throw new AppRouterNotFoundException("URL not found", 404, [
-                'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                'uri'       =>  self::$uri,
-                'method'    =>  self::$httpMethod,
-                'info'      =>  self::$routeInfo,
-                'rule'      =>  [
-                    'backtrace'     =>  debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1)[0]
-                ]
-            ]);
+            throw new AppRouterNotFoundException("URL not found", 404, self::exceptionContext([
+                'backtrace' =>  debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1)[0]
+            ]));
         }
 
         if ($state === Dispatcher::METHOD_NOT_ALLOWED) {
-            throw new AppRouterMethodNotAllowedException(sprintf("Method %s not allowed for URI %s", self::$httpMethod, self::$uri), 405, [
-                'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                'uri'       =>  self::$uri,
-                'method'    =>  self::$httpMethod,
-                'info'      =>  self::$routeInfo,
-                'rule'      =>  self::$routeRule
-            ]);
+            throw new AppRouterMethodNotAllowedException(sprintf("Method %s not allowed for URI %s", self::$httpMethod, self::$uri), 405, self::exceptionContext());
         }
 
         // Route Rule доступен только для Matched-роутов - 3=extra parameters - он всегда есть и не пустой
@@ -815,14 +776,7 @@ class AppRouter implements AppRouterInterface
 
         // Handler пустой или некорректный
         if (empty($handler) && !self::$option_allow_empty_handlers) {
-            throw new AppRouterHandlerError("Handler not found or empty", 500, [
-                'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                'uri'       =>  self::$uri,
-                'method'    =>  self::$httpMethod,
-                'info'      =>  self::$routeInfo,
-                'rule'      =>  self::$routeRule,
-                // 'rule'      =>  [                   'backtrace'     =>  \debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[0] ]
-            ]);
+            throw new AppRouterHandlerError("Handler not found or empty", 500, self::exceptionContext());
         }
 
         // c PHP8 поведение можно поменять?
@@ -880,6 +834,37 @@ class AppRouter implements AppRouterInterface
     public static function getRoutingRules(): array
     {
         return self::$rules;
+    }
+
+    /**
+     * Контекст исключения: текущий запрос, результат маршрутизации и правило.
+     *
+     * @param array|null $rule переопределить текущее правило (по умолчанию self::$routeRule)
+     * @return array
+     */
+    private static function exceptionContext(?array $rule = null): array
+    {
+        return [
+            'request'   =>  self::$httpMethod . ' ' . self::$uri,
+            'uri'       =>  self::$uri,
+            'method'    =>  self::$httpMethod,
+            'info'      =>  self::$routeInfo,
+            'rule'      =>  $rule ?? self::$routeRule,
+        ];
+    }
+
+    /**
+     * Контекст для PSR-3 логов: URI и HTTP-метод текущего запроса + произвольные поля.
+     *
+     * @param array $extra
+     * @return array
+     */
+    private static function loggerContext(array $extra = []): array
+    {
+        return $extra + [
+            'uri'       =>  self::$uri,
+            'method'    =>  self::$httpMethod,
+        ];
     }
 
     /**
@@ -945,14 +930,8 @@ class AppRouter implements AppRouterInterface
         // быстрее, чем рефлексия
         if (!class_exists($class)){
             $prompt = $is_static ? "Static class" : "Class";
-            self::$logger->error("{$prompt} '{$class}' not defined.", [ self::$uri, self::$httpMethod, $class ]);
-            throw new AppRouterHandlerError("{$prompt} '{$class}' not defined", 500, [
-                'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                'uri'       =>  self::$uri,
-                'method'    =>  self::$httpMethod,
-                'info'      =>  self::$routeInfo,
-                'rule'      =>  self::$routeRule
-            ]);
+            self::$logger->error("{$prompt} '{$class}' not defined.", self::loggerContext(['class' => $class]));
+            throw new AppRouterHandlerError("{$prompt} '{$class}' not defined", 500, self::exceptionContext());
         }
     }
 
@@ -969,26 +948,14 @@ class AppRouter implements AppRouterInterface
         $prompt = $is_static ? 'static class' : 'class';
 
         if (empty($method)) {
-            self::$logger->error("Method can't be empty at {$prompt} '{$class}'", [ self::$uri, self::$httpMethod, $class ]);
-            throw new AppRouterHandlerError("Method can't be empty at {$prompt} '{$class}'", 500, [
-                'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                'uri'       =>  self::$uri,
-                'method'    =>  self::$httpMethod,
-                'info'      =>  self::$routeInfo,
-                'rule'      =>  self::$routeRule
-            ]);
+            self::$logger->error("Method can't be empty at {$prompt} '{$class}'", self::loggerContext(['class' => $class]));
+            throw new AppRouterHandlerError("Method can't be empty at {$prompt} '{$class}'", 500, self::exceptionContext());
         }
 
         // быстрее, чем рефлексия
         if (!method_exists($class, $method)){
-            self::$logger->error("Method '{$method}' not defined at {$prompt} '{$class}'", [ self::$uri, self::$httpMethod, $class ]);
-            throw new AppRouterHandlerError("Method '{$method}' not defined at {$prompt} '{$class}'", 500, [
-                'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                'uri'       =>  self::$uri,
-                'method'    =>  self::$httpMethod,
-                'info'      =>  self::$routeInfo,
-                'rule'      =>  self::$routeRule
-            ]);
+            self::$logger->error("Method '{$method}' not defined at {$prompt} '{$class}'", self::loggerContext(['class' => $class]));
+            throw new AppRouterHandlerError("Method '{$method}' not defined at {$prompt} '{$class}'", 500, self::exceptionContext());
         }
     }
 
@@ -1002,14 +969,8 @@ class AppRouter implements AppRouterInterface
     private static function checkFunctionExists($handler): bool
     {
         if (!function_exists($handler)){
-            self::$logger->error("Handler function '{$handler}' not found", [ self::$uri, self::$httpMethod, $handler ]);
-            throw new AppRouterHandlerError("Handler function '{$handler}' not found", 500, [
-                'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                'uri'       =>  self::$uri,
-                'method'    =>  self::$httpMethod,
-                'info'      =>  self::$routeInfo,
-                'rule'      =>  self::$routeRule
-            ]);
+            self::$logger->error("Handler function '{$handler}' not found", self::loggerContext(['handler' => $handler]));
+            throw new AppRouterHandlerError("Handler function '{$handler}' not found", 500, self::exceptionContext());
         }
         return true;
     }
@@ -1114,14 +1075,8 @@ class AppRouter implements AppRouterInterface
                 // метод не существует!
                 // но это исключение никогда не будет кинуто, потому что наличие метода проверено выше
 
-                self::$logger->error("Method '{$method}' not defined at '{$class}'", [ self::$uri, self::$httpMethod, $class ]);
-                throw new AppRouterHandlerError("Method '{$method}' not defined at '{$class}'", 500, [
-                    'request'   =>  self::$httpMethod . ' ' . self::$uri,
-                    'uri'       =>  self::$uri,
-                    'method'    =>  self::$httpMethod,
-                    'info'      =>  self::$routeInfo,
-                    'rule'      =>  self::$routeRule
-                ]);
+                self::$logger->error("Method '{$method}' not defined at '{$class}'", self::loggerContext(['class' => $class]));
+                throw new AppRouterHandlerError("Method '{$method}' not defined at '{$class}'", 500, self::exceptionContext());
             }
 
             return $handler;

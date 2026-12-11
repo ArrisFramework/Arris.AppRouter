@@ -2,8 +2,6 @@
 
 namespace Arris\Exceptions;
 
-use Throwable;
-
 class AppRouterCommonException extends \RuntimeException
 {
     protected array $_info;

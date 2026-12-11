@@ -148,6 +148,28 @@ class RouterBasicTest extends AppRouterTestCase
         $this->assertSame('/any', $names['POST.any_route']);
     }
 
+    public function testAddRouteWithArrayOfMethodsRegistersEachMethod(): void
+    {
+        $this->setUpRouter();
+
+        AppRouter::addRoute(['GET', 'POST'], '/multi', fn() => null, 'multi');
+
+        $this->assertCount(2, AppRouter::getRoutingRules());
+        $this->assertSame('/multi', AppRouter::getRoutersNames()['multi']);
+    }
+
+    public function testRuleBacktracePointsToCallSite(): void
+    {
+        $this->setUpRouter();
+
+        AppRouter::any('/any', fn() => null);
+        AppRouter::addRoute('GET', '/added', fn() => null);
+
+        foreach (AppRouter::getRoutingRules() as $rule) {
+            $this->assertSame(__FILE__, $rule['backtrace']['file']);
+        }
+    }
+
     public function testEmptyArrayHandlerKeysDoNotCollideBetweenMethods(): void
     {
         // регрессия: ключ правила вычислялся по методу текущего запроса, а не по методу роута,
