@@ -31,19 +31,20 @@ class Helper implements AppRouterHelperInterface
             // Handler
             $handler = '';
             if (is_array($route['handler']) && count($route['handler']) === 2) {
-                $handler = "{$route['handler'][0]}@{$route['handler'][1]}"; // [ Class, method ]
+                $class = is_object($route['handler'][0]) ? get_class($route['handler'][0]) : $route['handler'][0];
+                $handler = self::escapeHtml($class) . '@' . self::escapeHtml($route['handler'][1]); // [ Class, method ]
             } elseif ($route['handler'] instanceof Closure) {
-                $handler = 'Closure at' . '<br>' . $route['backtrace']['file'] . '#L=' . $route['backtrace']['line']; // closure
+                $handler = 'Closure at<br>' . self::escapeHtml($route['backtrace']['file'] ?? '') . '#L=' . self::escapeHtml($route['backtrace']['line'] ?? ''); // closure
             } elseif (isset($route['handler']['__invoke'])) {
                 $handler = 'Invokable Class'; // Class@
             } elseif (is_string($route['handler']) && !str_contains($route['handler'], '@') && !str_contains($route['handler'], '::')) {
-                $handler = $route['handler'] . '()'; // function
+                $handler = self::escapeHtml($route['handler']) . '()'; // function
             } elseif (is_string($route['handler']) && ( str_contains($route['handler'], '@') || str_contains($route['handler'], '::' ) )) {
-                $handler = $route['handler']; // Class@method or Class::method
+                $handler = self::escapeHtml($route['handler']); // Class@method or Class::method
             }
 
             // Name
-            $name = $route['name'] ?? '--';
+            $name = self::escapeHtml($route['name'] ?? '--');
 
             // Before Middlewares
             $beforeMiddlewaresStr = $withMiddlewares ? self::formatMiddlewares($route['middlewares']['before']) : '-';
@@ -55,8 +56,8 @@ class Helper implements AppRouterHelperInterface
             $methodIcon = $withIcons ? self::getMethodIcon($route['httpMethod']) : "";
 
             $table .= "<tr style='{$colorStyle}'>
-            <td>{$methodIcon}{$route['httpMethod']}</td>
-            <td>{$route['route']}</td>
+            <td>{$methodIcon}" . self::escapeHtml($route['httpMethod']) . "</td>
+            <td>" . self::escapeHtml($route['route']) . "</td>
             <td>{$handler}</td>
             <td>{$name}</td>";
 
@@ -115,17 +116,55 @@ class Helper implements AppRouterHelperInterface
     private static function formatMiddlewares(?Stack $middlewares = null, string $separator = '<br>', string $default = '-'):string
     {
         $result = [];
-        if ($middlewares instanceof \Arris\AppRouter\Stack) {
+        if ($middlewares instanceof Stack) {
             foreach ($middlewares->toArray() as $middleware) {
-                if (is_array($middleware) && !empty($middleware)) {
-                    $result[] = $middleware[0] . "@" . ( $middleware[1] ?? '__invoke' );
-                }
-                if (is_callable($middleware)) {
-                    $result[] = 'Closure';
+                $formatted = self::formatMiddleware($middleware);
+
+                if ($formatted !== null) {
+                    // значения приходят из пользовательского кода — экранируем для WEB-вывода
+                    $result[] = self::escapeHtml($formatted);
                 }
             }
         }
         return implode($separator, $result) ?: $default;
+    }
+
+    /**
+     * Нормализует один middleware в читаемую строку `Class@method` / `Closure` / имя функции.
+     * Возвращает null, если значение не является поддерживаемой формой middleware.
+     *
+     * @param mixed $middleware
+     * @return string|null
+     */
+    private static function formatMiddleware($middleware): ?string
+    {
+        // [ Class::class, 'method' ] или [ $instance, 'method' ] — массив может быть callable,
+        // поэтому проверяем его ДО is_callable(), чтобы не дублировать запись как "Closure"
+        if (is_array($middleware) && !empty($middleware)) {
+            $class = is_object($middleware[0]) ? get_class($middleware[0]) : (string)$middleware[0];
+            return $class . '@' . (string)($middleware[1] ?? '__invoke');
+        }
+
+        if ($middleware instanceof Closure) {
+            return 'Closure';
+        }
+
+        if (is_string($middleware) && $middleware !== '') {
+            return $middleware;
+        }
+
+        return null;
+    }
+
+    /**
+     * Экранирует значение для вставки в HTML.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    private static function escapeHtml($value): string
+    {
+        return \htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     /**
@@ -155,7 +194,8 @@ class Helper implements AppRouterHelperInterface
             // Handler
             $handler = '';
             if (is_array($route['handler']) && count($route['handler']) === 2) {
-                $handler = "{$route['handler'][0]}@{$route['handler'][1]}";
+                $class = is_object($route['handler'][0]) ? get_class($route['handler'][0]) : $route['handler'][0];
+                $handler = "{$class}@{$route['handler'][1]}";
             } elseif ($route['handler'] instanceof Closure) {
                 $handler = 'Closure';
             } elseif (isset($route['handler']['__invoke'])) {
@@ -168,12 +208,13 @@ class Helper implements AppRouterHelperInterface
             // Before Middlewares
             $beforeMiddlewares = [];
             if ($withMiddlewares) {
-                $beforeMiddlewaresStack = $route['middlewares']['before']; /* @var \Arris\AppRouter\Stack $beforeMiddlewaresStack */
+                $beforeMiddlewaresStack = $route['middlewares']['before']; /* @var Stack $beforeMiddlewaresStack */
 
-                if ($beforeMiddlewaresStack instanceof \Arris\AppRouter\Stack) {
+                if ($beforeMiddlewaresStack instanceof Stack) {
                     foreach ($beforeMiddlewaresStack->toArray() as $middleware) {
-                        if (is_array($middleware) && count($middleware) === 2) {
-                            $beforeMiddlewares[] = "{$middleware[0]}@{$middleware[1]}";
+                        $formatted = self::formatMiddleware($middleware);
+                        if ($formatted !== null) {
+                            $beforeMiddlewares[] = $formatted;
                         }
                     } // foreach
                 } // if instanceOf
@@ -184,12 +225,13 @@ class Helper implements AppRouterHelperInterface
             // After Middlewares
             $afterMiddlewares = [];
             if ($withMiddlewares) {
-                $afterMiddlewaresStack = $route['middlewares']['after']; /* @var \Arris\AppRouter\Stack $afterMiddlewaresStack */
+                $afterMiddlewaresStack = $route['middlewares']['after']; /* @var Stack $afterMiddlewaresStack */
 
-                if ($afterMiddlewaresStack instanceof \Arris\AppRouter\Stack) {
+                if ($afterMiddlewaresStack instanceof Stack) {
                     foreach ($afterMiddlewaresStack->toArray() as $middleware) {
-                        if (is_array($middleware)) {
-                            $afterMiddlewares[] = "{$middleware[0]}@{$middleware[1]}";
+                        $formatted = self::formatMiddleware($middleware);
+                        if ($formatted !== null) {
+                            $afterMiddlewares[] = $formatted;
                         }
                     } // foreach
                 } // if instanceOf
@@ -225,8 +267,8 @@ class Helper implements AppRouterHelperInterface
 
         foreach ($aliases as $name => $regexp) {
             $table .= "<tr>
-                <td>{$name}</td>
-                <td><code>{$regexp}</code></td>
+                <td>" . self::escapeHtml($name) . "</td>
+                <td><code>" . self::escapeHtml($regexp) . "</code></td>
             </tr>";
         }
 
@@ -256,47 +298,60 @@ class Helper implements AppRouterHelperInterface
         return $output;
     }
 
+    /**
+     * Разбивает строку по разделителю, подставляя значения по умолчанию для пустых
+     * и недостающих сегментов. Лишние сегменты НЕ отбрасываются.
+     *
+     * Примеры (default = [null, '__invoke']):
+     * - 'Class@method' -> ['Class', 'method']
+     * - 'Class@'       -> ['Class', '__invoke']
+     * - 'Class'        -> ['Class', '__invoke']
+     * - 'A@B@C'        -> ['A', 'B', 'C']
+     *
+     * @param string $income
+     * @param array $default
+     * @param string $separator
+     * @return array
+     */
     public static function explode($income, array $default = [ null, '__invoke' ], string $separator = '@'): array
     {
-        return array_map(static function($first, $second) {
-            return empty($second) ? $first : $second;
-        }, $default, \explode($separator, $income));
+        $parts = \explode($separator, (string)$income);
+
+        $result = [];
+        foreach ($parts as $index => $part) {
+            $result[] = empty($part) ? ($default[$index] ?? null) : $part;
+        }
+
+        // добиваем недостающие сегменты значениями по умолчанию
+        $count = count($parts);
+        for ($index = $count; $index < count($default); $index++) {
+            $result[] = $default[$index];
+        }
+
+        return $result;
     }
 
     public static function getClosureInternalName($closure): string
     {
-        $name = "Closure(";
-
         try {
             $reflected = new \ReflectionFunction($closure);
-            $args = implode(':',
-                // создаем статичную функцию и сразу вызываем
-                (static function ($r) {
-                    return
-                        array_map(
-                        // обработчик
-                            static function($v)
-                            {
-                                return is_object($v) ? $v->name : $v;
-                            },
-                            // входной массив
-                            array_merge(
-                                $r->getParameters(),
-                                array_keys(
-                                    $r->getStaticVariables()
-                                )
-                            )
-                        );
-                })
-                ($reflected) // а это её аргумент
-            ); // эта скобочка относится к implode
-            // "value:value2:s1:s2"
-            $name .= $reflected->getStartLine() . "-" . $reflected->getEndLine() . ")=" . $args;
-        } catch (\ReflectionException $e) {
-            $name .= md5(mt_rand(1, PHP_MAXPATHLEN)) . ")=.";
-        }
 
-        return $name;
+            $arguments = [];
+            foreach ($reflected->getParameters() as $parameter) {
+                $arguments[] = $parameter->name;
+            }
+            foreach (array_keys($reflected->getStaticVariables()) as $name) {
+                $arguments[] = $name;
+            }
+
+            // "Closure(start-end)=param1:param2:static1:static2"
+            return 'Closure(' . $reflected->getStartLine() . '-' . $reflected->getEndLine() . ')=' . implode(':', $arguments);
+        } catch (\ReflectionException $e) {
+            // детерминированный fallback: одно и то же замыкание даёт одно и то же имя
+            $seed = is_object($closure) ? spl_object_id($closure) : (string)$closure;
+
+            return 'Closure(' . md5($seed) . ')=.';
+        }
     }
 
 }

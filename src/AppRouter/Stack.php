@@ -6,7 +6,7 @@ use RuntimeException;
 
 /**
  * Class Stack
- * @package Arris\Utils
+ * @package Arris\AppRouter
  *
  * Примитивный стэк.
  *
@@ -48,8 +48,8 @@ final class Stack
      */
     public function push(...$items)
     {
-        foreach ($items as $i) {
-            \array_push($this->stack, $i);
+        foreach ($items as $item) {
+            $this->stack[] = $item;
         }
     }
 
@@ -89,12 +89,11 @@ final class Stack
      */
     public function clear(): void
     {
-        unset($this->stack);
         $this->stack = [];
     }
 
     /**
-     * Get all of the values inside the stack.
+     * Все значения в порядке добавления (снизу вверх, тот же порядок, что и push()).
      *
      * @return array
      */
@@ -103,11 +102,24 @@ final class Stack
         return $this->stack;
     }
 
+    /**
+     * Все значения в обратном порядке (сверху вниз — как их будет возвращать pop()).
+     *
+     * @return array
+     */
     public function toArray():array
     {
         return \array_reverse($this->stack);
     }
 
+    /**
+     * Склеивает значения. По умолчанию — в порядке добавления;
+     * при $inverse_order = true — в обратном порядке (см. toArray()).
+     *
+     * @param string $separator
+     * @param bool $inverse_order
+     * @return string
+     */
     public function implode($separator = '', $inverse_order = false):string
     {
         return
