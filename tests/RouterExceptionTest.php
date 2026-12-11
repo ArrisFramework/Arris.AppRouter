@@ -70,4 +70,13 @@ class RouterExceptionTest extends AppRouterTestCase
         $this->expectException(AppRouterHandlerError::class);
         AppRouter::dispatch();
     }
+
+    public function testExceptionCanBeConstructedWithoutInfo(): void
+    {
+        // регрессия: ?: на отсутствующих ключах $info давал "Undefined array key"
+        $e = new AppRouterHandlerError('nope', 500);
+
+        $this->assertSame([], $e->getInfo());
+        $this->assertStringContainsString('nope', $e->getError());
+    }
 }

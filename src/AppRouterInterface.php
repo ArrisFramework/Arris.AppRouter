@@ -224,7 +224,7 @@ interface AppRouterInterface
     /**
      * Возвращает информацию о текущем роутинге
      *
-     * @return array
+     * @return \Arris\AppRouter\FastRoute\Dispatcher\Result\ResultInterface|null
      */
     public static function getRoutingInfo();
 

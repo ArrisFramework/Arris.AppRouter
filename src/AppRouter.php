@@ -251,6 +251,32 @@ class AppRouter implements AppRouterInterface
         ?array $customDataSource = null
     )
     {
+        // Полный сброс накопленного состояния. init() должен давать чистое состояние
+        // даже при повторном вызове в одном процессе (CLI, воркеры, тесты): иначе
+        // объявленные ранее роуты, namespace, предрегистрированные инстансы и опции
+        // протекают в следующий "запрос".
+        self::$dispatcher = null;
+        self::$rules = [];
+        self::$route_names = [];
+        self::$routeInfo = null;
+        self::$routeRule = [];
+        self::$route_parts = [];
+        self::$instances = [];
+        self::$instances_middlewares = [];
+        self::$current_namespace = '';
+        self::$current_prefix = '';
+        self::$stack_aliases = [];
+        self::$exclusions = [];
+        self::$options = [];
+
+        self::$option_allow_empty_groups = false;
+        self::$option_allow_empty_handlers = false;
+        self::$option_use_aliases = false;
+        self::$option_collapse_slashes = false;
+        self::$option_getroute_replace_optional_slash_to_mandatory = true;
+        self::$option_getroute_remove_optional_groups = true;
+        self::$option_getroute_default_value = '/';
+
         // $customDataSource - эмулятор $_SERVER как источника данных запроса (ключи массива
         // соответствуют $_SERVER: REQUEST_URI, REQUEST_METHOD). Позволяет запускать роутер
         // из CLI и покрывать тестами без HTTP-суперглобалов.
@@ -505,7 +531,10 @@ class AppRouter implements AppRouterInterface
             return;
         }
 
-        self::$route_names[ $name ] = self::$current_prefix . $route;
+        if (!is_null($name)) {
+            self::$route_names[ $name ] = self::$current_prefix . $route;
+        }
+
         foreach (self::ALL_HTTP_METHODS as $method) {
             if (!is_null($name)) {
                 self::$route_names["{$method}.{$name}"] = self::$current_prefix . $route;
@@ -630,8 +659,8 @@ class AppRouter implements AppRouterInterface
     {
         if ($name === '*') {
             $set = [];
-            foreach (self::$route_names as $name => $route) {
-                $set[ $name ] = self::getRouter($name/*, $parts*/); //@todo: нужны тесты насчет передачи parts во все роуты
+            foreach (self::$route_names as $routeName => $route) {
+                $set[ $routeName ] = self::getRouter($routeName, $parts);
             }
             return $set;
         }
@@ -680,6 +709,11 @@ class AppRouter implements AppRouterInterface
 
     public static function dispatch()
     {
+        // Результат прошлого dispatch() не должен "просвечивать" через getRoutingInfo(),
+        // если текущий запрос не дошёл до диспетчера (например, исключён из роутинга).
+        self::$routeInfo = null;
+        self::$routeRule = [];
+
         // Если включена опция — схлопываем последовательности `/` в URI до одного слэша
         // (например `tavern//add` -> `tavern/add`), чтобы такие пути отлавливались роутером.
         if (self::$option_collapse_slashes) {
@@ -830,9 +864,10 @@ class AppRouter implements AppRouterInterface
     /**
      * @inheritDoc
      *
-     * @return Dispatcher\Result\ResultInterface
+     * @return Dispatcher\Result\ResultInterface|null null, если dispatch() не выполнялся
+     *         или запрос был исключён из роутинга через exclude()
      */
-    public static function getRoutingInfo(): Dispatcher\Result\ResultInterface
+    public static function getRoutingInfo(): ?Dispatcher\Result\ResultInterface
     {
         return self::$routeInfo;
     }
@@ -868,13 +903,12 @@ class AppRouter implements AppRouterInterface
     private static function getInternalRuleKey(string $httpMethod, $handler, string $route, bool $append_namespace = true, string $force_use_namespace = ''): string
     {
         $namespace = '';
-        if ($append_namespace) {
-            $namespace = self::$current_namespace;
-            $namespace = "{$namespace}\\";
+        if ($append_namespace && self::$current_namespace !== '') {
+            $namespace = self::$current_namespace . '\\';
         }
 
         if (!empty($force_use_namespace)) {
-            $namespace = $force_use_namespace;
+            $namespace = rtrim($force_use_namespace, '\\') . '\\';
         }
 
         if ($handler instanceof \Closure) {
@@ -882,14 +916,14 @@ class AppRouter implements AppRouterInterface
         } elseif (is_array($handler)) {
 
             // Хэндлер может быть массивом, но пустым. Вообще, это ошибка, поэтому генерим имя на основе md5 роута и метода.
-            $class = $handler[0] ?? md5(self::$httpMethod . ':' . self::$current_prefix . $route);
+            $class = $handler[0] ?? md5($httpMethod . ':' . self::$current_prefix . $route);
             $method = $handler[1] ?? '__invoke';
 
             $internal_name = "{$namespace}{$class}@{$method}";
         } elseif (is_string($handler)) {
             $internal_name = "{$namespace}{$handler}";
         } elseif (is_null($handler)) {
-            return md5(self::$httpMethod . ':' . self::$current_prefix . $route); // никогда не вызывается, потому что is_null(handler) отсекается выше
+            return md5($httpMethod . ':' . self::$current_prefix . $route); // никогда не вызывается, потому что is_null(handler) отсекается выше
         } else {
             // function by name
             $internal_name = $handler;

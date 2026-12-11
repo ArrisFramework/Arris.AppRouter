@@ -91,6 +91,12 @@ AppRouter::init(
 
 Отсутствующие ключи не роняют `init()`: `REQUEST_URI` → `/`, `REQUEST_METHOD` → `GET`.
 
+`init()` полностью сбрасывает накопленное состояние: объявленные роуты и имена, собранный
+диспетчер, `getRoutingInfo()`, предрегистрированные инстансы (`addHandler()`), текущий
+namespace/prefix, алиасы, исключения (`exclude()`) и все опции (`setOption()`), включая
+`OPTION_DEFAULT_ROUTE` и `OPTION_COLLAPSE_DOUBLE_SLASHES`. Поэтому в одном процессе
+(CLI, воркер) повторный `init()` начинает с чистого листа; `setOption()` вызывайте после `init()`.
+
 ```php
 // через конструктор (те же опции, кроме useAliases)
 $router = new AppRouter(logger: $logger, namespace: 'App\Controllers', prefix: '/api/v1');
@@ -224,7 +230,7 @@ $url = AppRouter::getRouter('blog.post', ['category' => 'news', 'slug' => 'hello
 // => /blog/news/hello-world
 ```
 
-- `getRouter('*')` — возвращает массив всех именованных маршрутов.
+- `getRouter('*', $parts)` — возвращает массив всех именованных маршрутов; `$parts` подставляются в каждый маршрут.
 - `getRouter('')` — значение по умолчанию (по умолчанию `/`, см. `OPTION_DEFAULT_ROUTE`).
 - Неизвестное имя — значение по умолчанию.
 - Именованные плейсхолдеры (в т.ч. `{name:regex}`) заменяются переданными значениями;
@@ -313,7 +319,7 @@ echo \Arris\AppRouter\Helper::dumpRoutingRulesWeb($rules, /*withMiddlewares*/ tr
 echo \Arris\AppRouter\Helper::dumpRoutingRulesCLI($rules);
 
 // имя текущего роута, список имён, алиасы
-$info     = AppRouter::getRoutingInfo();   // результат последнего dispatch()
+$info     = AppRouter::getRoutingInfo();   // результат последнего dispatch(); null, если dispatch() не выполнялся или запрос исключён через exclude()
 $names    = AppRouter::getRoutersNames();
 $aliases  = AppRouter::getAliases();
 ```

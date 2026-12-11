@@ -84,4 +84,15 @@ class RouterGetRouterTest extends AppRouterTestCase
         $this->assertArrayHasKey('route_b', $all);
         $this->assertSame('/a', $all['route_a']);
     }
+
+    public function testWildcardAppliesPartsToAllRoutes(): void
+    {
+        AppRouter::get('/a/{id}', fn() => null, 'route_a');
+        AppRouter::get('/b/{id}', fn() => null, 'route_b');
+
+        $all = AppRouter::getRouter('*', ['id' => 7]);
+
+        $this->assertSame('/a/7', $all['route_a']);
+        $this->assertSame('/b/7', $all['route_b']);
+    }
 }

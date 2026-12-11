@@ -26,10 +26,10 @@ class AppRouterCommonException extends \RuntimeException
     public function __construct(string $message = "", int $code = 0 , array $info = [])
     {
         $this->_info = $info;
-        $this->uri = $info['uri'] ?: '';
-        $this->httpMethod = $info['method'] ?: '';
-        $this->routeInfo = $info['info'] ?: [];
-        $this->routeRule = $info['rule'] ?: [];
+        $this->uri = $info['uri'] ?? '';
+        $this->httpMethod = $info['method'] ?? '';
+        $this->routeInfo = $info['info'] ?? [];
+        $this->routeRule = $info['rule'] ?? [];
 
         parent::__construct($message, $code, null);
     }
@@ -47,8 +47,11 @@ class AppRouterCommonException extends \RuntimeException
 
     public function getError(): string
     {
-        $backtrace = $this->routeRule['backtrace'] ?: [ 'file' => $this->getFile(), 'line' => $this->getLine() ];
-        return 'AppRouter throws exception: ' . $this->getMessage() . ', mentioned in ' . $backtrace['file'] . ' at line ' . $backtrace['line'];
+        $backtrace = $this->routeRule['backtrace'] ?? [];
+        $file = $backtrace['file'] ?? $this->getFile();
+        $line = $backtrace['line'] ?? $this->getLine();
+
+        return 'AppRouter throws exception: ' . $this->getMessage() . ', mentioned in ' . $file . ' at line ' . $line;
     }
 
 }

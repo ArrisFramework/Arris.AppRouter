@@ -122,4 +122,37 @@ class RouterDataSourceTest extends AppRouterTestCase
 
         $this->assertTrue(Handler::$called);
     }
+
+    public function testInitResetsAccumulatedState(): void
+    {
+        AppRouter::setDefaultNamespace('App\\Old');
+        AppRouter::setOption(AppRouter::OPTION_COLLAPSE_DOUBLE_SLASHES, true);
+        AppRouter::get('/old', fn() => null, 'old');
+        AppRouter::addHandler('App\\Old\\Handler', new \stdClass());
+
+        $this->setUpRouter();
+
+        $this->assertSame([], AppRouter::getRoutingRules());
+        $this->assertSame([], AppRouter::getRoutersNames());
+        $this->assertNull(AppRouter::getRoutingInfo());
+
+        AppRouter::get('/new', 'Handler');
+        $rules = AppRouter::getRoutingRules();
+        $rule = reset($rules);
+
+        // namespace и предрегистрированные инстансы сброшены
+        $this->assertSame('', $rule['namespace']);
+    }
+
+    public function testInitResetsCollapseOption(): void
+    {
+        AppRouter::setOption(AppRouter::OPTION_COLLAPSE_DOUBLE_SLASHES, true);
+
+        $this->setUpRouter(['REQUEST_URI' => '/tavern//add', 'REQUEST_METHOD' => 'GET']);
+        AppRouter::get('/tavern/add', fn() => null);
+
+        // после повторного init() опция снова выключена — двойной слэш не схлопывается
+        $this->expectException(\Arris\Exceptions\AppRouterNotFoundException::class);
+        AppRouter::dispatch();
+    }
 }

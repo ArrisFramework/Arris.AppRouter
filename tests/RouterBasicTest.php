@@ -117,4 +117,46 @@ class RouterBasicTest extends AppRouterTestCase
 
         $this->assertTrue($called);
     }
+
+    public function testAnyRouteWithoutNameDoesNotRegisterEmptyName(): void
+    {
+        $this->setUpRouter(['REQUEST_URI' => '/any', 'REQUEST_METHOD' => 'PATCH']);
+
+        $called = false;
+        AppRouter::any('/any', function () use (&$called): void {
+            $called = true;
+        });
+
+        // безымянный any() не должен создавать запись с пустым именем
+        $this->assertSame([], AppRouter::getRoutersNames());
+
+        AppRouter::dispatch();
+
+        $this->assertTrue($called);
+    }
+
+    public function testAnyRouteWithNameRegistersBaseAndMethodNames(): void
+    {
+        $this->setUpRouter();
+
+        AppRouter::any('/any', fn() => null, 'any_route');
+
+        $names = AppRouter::getRoutersNames();
+
+        $this->assertSame('/any', $names['any_route']);
+        $this->assertSame('/any', $names['GET.any_route']);
+        $this->assertSame('/any', $names['POST.any_route']);
+    }
+
+    public function testEmptyArrayHandlerKeysDoNotCollideBetweenMethods(): void
+    {
+        // регрессия: ключ правила вычислялся по методу текущего запроса, а не по методу роута,
+        // поэтому пустые хэндлеры GET и POST на одном URI перезаписывали друг друга
+        $this->setUpRouter();
+
+        AppRouter::get('/empty-handler', []);
+        AppRouter::post('/empty-handler', []);
+
+        $this->assertCount(2, AppRouter::getRoutingRules());
+    }
 }

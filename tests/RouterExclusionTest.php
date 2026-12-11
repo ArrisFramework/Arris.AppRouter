@@ -157,4 +157,15 @@ class RouterExclusionTest extends AppRouterTestCase
         AppRouter::dispatch();
         $this->assertTrue($called);
     }
+
+    public function testExcludedRequestClearsRoutingInfo(): void
+    {
+        $this->setUpRouter(['REQUEST_URI' => '/storage/file.txt', 'REQUEST_METHOD' => 'GET']);
+
+        AppRouter::exclude(globs: ['/storage/**']);
+        AppRouter::dispatch();
+
+        // dispatch() не выполнялся — не должно остаться данных прошлого запроса
+        $this->assertNull(AppRouter::getRoutingInfo());
+    }
 }
