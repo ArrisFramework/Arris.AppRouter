@@ -61,6 +61,18 @@ class HelperTest extends AppRouterTestCase
         $this->assertStringContainsString('&lt;b&gt;name&lt;/b&gt;', $html);
     }
 
+    public function testDumpRoutingRulesWebShowsDisabledBacktraceMarker(): void
+    {
+        $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_DEBUG_BACKTRACE, false);
+
+        AppRouter::get('/x', fn() => null);
+
+        $html = Helper::dumpRoutingRulesWeb(AppRouter::getRoutingRules(), true);
+
+        $this->assertStringContainsString(AppRouter::BACKTRACE_DISABLED_MESSAGE, $html);
+    }
+
     public function testDumpMiddlewareArrayCallableIsNotDuplicatedAsClosure(): void
     {
         $this->setUpRouter();

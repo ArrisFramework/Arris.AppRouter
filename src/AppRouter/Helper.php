@@ -6,6 +6,19 @@ use Closure;
 
 class Helper implements AppRouterHelperInterface
 {
+    /**
+     * WEB-таблица объявленных роутов.
+     *
+     * Внимание: для замыканий выводится место объявления из `rule['backtrace']`.
+     * Оно доступно только при включённой опции AppRouter::OPTION_DEBUG_BACKTRACE;
+     * если опция выключена, вместо file#line выводится BACKTRACE_DISABLED_MESSAGE.
+     *
+     * @param array $routingRules
+     * @param bool $withMiddlewares
+     * @param bool $withIcons
+     * @param bool $withFooter
+     * @return string
+     */
     public static function dumpRoutingRulesWeb(array $routingRules, bool $withMiddlewares = true, bool $withIcons = false, bool $withFooter = false): string
     {
         $table = "<table border='1' cellpadding='5' cellspacing='0' width='100%' style='width:100%; border-collapse: collapse;'>";
@@ -34,7 +47,13 @@ class Helper implements AppRouterHelperInterface
                 $class = is_object($route['handler'][0]) ? get_class($route['handler'][0]) : $route['handler'][0];
                 $handler = self::escapeHtml($class) . '@' . self::escapeHtml($route['handler'][1]); // [ Class, method ]
             } elseif ($route['handler'] instanceof Closure) {
-                $handler = 'Closure at<br>' . self::escapeHtml($route['backtrace']['file'] ?? '') . '#L=' . self::escapeHtml($route['backtrace']['line'] ?? ''); // closure
+                $backtrace = $route['backtrace'] ?? [];
+
+                if (($backtrace['file'] ?? '') === \Arris\AppRouter::BACKTRACE_DISABLED_MESSAGE) {
+                    $handler = 'Closure at<br>' . self::escapeHtml(\Arris\AppRouter::BACKTRACE_DISABLED_MESSAGE);
+                } else {
+                    $handler = 'Closure at<br>' . self::escapeHtml($backtrace['file'] ?? '') . '#L=' . self::escapeHtml($backtrace['line'] ?? '');
+                }
             } elseif (isset($route['handler']['__invoke'])) {
                 $handler = 'Invokable Class'; // Class@
             } elseif (is_string($route['handler']) && !str_contains($route['handler'], '@') && !str_contains($route['handler'], '::')) {

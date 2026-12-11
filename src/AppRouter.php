@@ -38,6 +38,17 @@ class AppRouter implements AppRouterInterface
     const OPTION_USE_ALIASES = 'useAliases';
     const OPTION_COLLAPSE_DOUBLE_SLASHES = 'collapseDoubleSlashes';
 
+    /**
+     * Писать ли в каждое правило backtrace места регистрации (TRUE).
+     * Используется только в отладочных дампах и в тексте исключений; на маршрутизацию не влияет.
+     */
+    const OPTION_DEBUG_BACKTRACE = 'debugBacktrace';
+
+    /**
+     * Заглушка, которая попадает в `rule['backtrace']`, если OPTION_DEBUG_BACKTRACE выключен.
+     */
+    public const BACKTRACE_DISABLED_MESSAGE = '[disabled, set OPTION_DEBUG_BACKTRACE to TRUE]';
+
     public const ALL_HTTP_METHODS = [
         'GET',
         'POST',
@@ -218,6 +229,15 @@ class AppRouter implements AppRouterInterface
     private static bool $option_collapse_slashes = false;
 
     /**
+     * Собирать ли backtrace при регистрации роута? (TRUE)
+     * При выключении экономится debug_backtrace() на каждой регистрации, но отладочные
+     * дампы и тексты исключений теряют место объявления роута.
+     *
+     * @var bool
+     */
+    private static bool $option_debug_backtrace_enable = true;
+
+    /**
      * @inheritDoc
      */
     public function __construct(
@@ -273,6 +293,7 @@ class AppRouter implements AppRouterInterface
         self::$option_allow_empty_handlers = false;
         self::$option_use_aliases = false;
         self::$option_collapse_slashes = false;
+        self::$option_debug_backtrace_enable = true;
         self::$option_getroute_replace_optional_slash_to_mandatory = true;
         self::$option_getroute_remove_optional_groups = true;
         self::$option_getroute_default_value = '/';
@@ -323,6 +344,18 @@ class AppRouter implements AppRouterInterface
         // self::$routeReplacePattern = $routeReplacePattern;
     }
 
+    /**
+     * Устанавливает опцию по имени.
+     *
+     * Внимание: OPTION_DEBUG_BACKTRACE управляет сбором backtrace при регистрации роутов.
+     * Если он выключен, `rule['backtrace']` содержит BACKTRACE_DISABLED_MESSAGE — это
+     * отражается в Helper::dumpRoutingRulesWeb() и AppRouterCommonException::getError().
+     * Вызывайте setOption() после init(): init() сбрасывает все опции в значения по умолчанию.
+     *
+     * @param string $name
+     * @param mixed $value
+     * @return void
+     */
     public static function setOption(string $name, $value = null):void
     {
         match ($name) {
@@ -331,6 +364,7 @@ class AppRouter implements AppRouterInterface
             self::OPTION_DEFAULT_ROUTE          => self::$option_getroute_default_value = $value,
             self::OPTION_USE_ALIASES            => self::$option_use_aliases            = (bool)$value,
             self::OPTION_COLLAPSE_DOUBLE_SLASHES=> self::$option_collapse_slashes       = (bool)$value,
+            self::OPTION_DEBUG_BACKTRACE        => self::$option_debug_backtrace_enable = (bool)$value,
             default => null,
         };
     }
@@ -457,6 +491,10 @@ class AppRouter implements AppRouterInterface
     /**
      * Регистрирует правило маршрута: имя роута (если задано) + запись в $rules.
      *
+     * Внимание: backtrace места регистрации собирается только если включена опция
+     * OPTION_DEBUG_BACKTRACE (по умолчанию TRUE). При выключенной опции в
+     * `rule['backtrace']` пишется заглушка BACKTRACE_DISABLED_MESSAGE.
+     *
      * @param string $httpMethod
      * @param string $route
      * @param mixed $handler
@@ -483,7 +521,9 @@ class AppRouter implements AppRouterInterface
             ],
             // frame[0] — вызов registerRule(), frame[1] — вызов публичного метода,
             // из которого зарегистрирован роут
-            'backtrace'     =>  debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]
+            'backtrace'     =>  self::$option_debug_backtrace_enable
+                ? debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]
+                : ['file' => self::BACKTRACE_DISABLED_MESSAGE, 'line' => 0]
         ];
     }
 

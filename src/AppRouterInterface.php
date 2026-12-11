@@ -53,6 +53,10 @@ interface AppRouterInterface
      * - allowEmptyGroups - разрешить ли пустые группы? (НЕТ)
      * - allowEmptyHandlers - разрешить ли пустые хэндлеры (НЕТ)
      * - getRouterDefaultValue - роут по-умолчанию, если имя не найдено (/)
+     * - collapseDoubleSlashes - схлопывать ли // в URI (НЕТ)
+     * - useAliases - использовать ли алиасы параметров (НЕТ)
+     * - debugBacktrace - собирать ли backtrace при регистрации роутов (ДА);
+     *   при выключении в `rule['backtrace']` пишется AppRouter::BACKTRACE_DISABLED_MESSAGE
      *
      * @param string $name
      * @param null $value

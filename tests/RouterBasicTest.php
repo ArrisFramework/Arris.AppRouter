@@ -170,6 +170,34 @@ class RouterBasicTest extends AppRouterTestCase
         }
     }
 
+    public function testDebugBacktraceDisabledStoresMarker(): void
+    {
+        $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_DEBUG_BACKTRACE, false);
+
+        AppRouter::get('/no-backtrace', fn() => null);
+
+        $rules = AppRouter::getRoutingRules();
+        $rule = reset($rules);
+
+        $this->assertSame(AppRouter::BACKTRACE_DISABLED_MESSAGE, $rule['backtrace']['file']);
+        $this->assertSame(0, $rule['backtrace']['line']);
+    }
+
+    public function testInitResetsDebugBacktraceToEnabled(): void
+    {
+        AppRouter::setOption(AppRouter::OPTION_DEBUG_BACKTRACE, false);
+
+        $this->setUpRouter();
+        // addRoute() вызывается напрямую, поэтому backtrace указывает на этот файл
+        AppRouter::addRoute('GET', '/with-backtrace', fn() => null);
+
+        $rules = AppRouter::getRoutingRules();
+        $rule = reset($rules);
+
+        $this->assertSame(__FILE__, $rule['backtrace']['file']);
+    }
+
     public function testEmptyArrayHandlerKeysDoNotCollideBetweenMethods(): void
     {
         // регрессия: ключ правила вычислялся по методу текущего запроса, а не по методу роута,

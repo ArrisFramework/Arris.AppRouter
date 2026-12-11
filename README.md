@@ -295,6 +295,7 @@ AppRouter::OPTION_ALLOW_EMPTY_GROUPS      // разрешить пустые г�
 AppRouter::OPTION_ALLOW_EMPTY_HANDLERS    // разрешить пустые хэндлеры [] (default false)
 AppRouter::OPTION_DEFAULT_ROUTE           // значение getRouter() для пустых/ненайденных имён (default '/')
 AppRouter::OPTION_USE_ALIASES             // включить алиасы параметров (default false)
+AppRouter::OPTION_DEBUG_BACKTRACE         // собирать backtrace при регистрации роутов (default true)
 
 AppRouter::setOption($name, $value);
 ```
@@ -303,6 +304,10 @@ AppRouter::setOption($name, $value);
 
 - `setDefaultNamespace()` и опция `namespace` в `init()`/`group()` — префикс неймспейса только для
   **строковых** хэндлеров (`'Class@method'`); на массивные `[Class::class, 'method']` не влияют.
+- `OPTION_DEBUG_BACKTRACE` влияет только на отладочный вывод: `Closure at <file>#L=<line>` в
+  `Helper::dumpRoutingRulesWeb()` и место объявления роута в тексте исключений. На маршрутизацию
+  не влияет. При `false` в `rule['backtrace']` пишется `AppRouter::BACKTRACE_DISABLED_MESSAGE`;
+  удобно выключать в production. `init()` сбрасывает опцию в `true`.
 - Роуты компилируются (собираются в FastRoute-диспетчер) **при каждом вызове `dispatch()`** —
   кеш скомпилированных правил не используется.
 

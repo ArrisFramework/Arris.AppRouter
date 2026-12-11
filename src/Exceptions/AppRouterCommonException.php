@@ -43,9 +43,23 @@ class AppRouterCommonException extends \RuntimeException
         return is_null($key) ? $this->_info : (\array_key_exists($key, $this->_info) ? $this->_info[$key] : null);
     }
 
+    /**
+     * Человекочитаемое описание исключения с местом объявления роута.
+     *
+     * Внимание: место берётся из `rule['backtrace']`, которое собирается только при
+     * включённой опции AppRouter::OPTION_DEBUG_BACKTRACE. Если опция выключена,
+     * вместо file#line выводится AppRouter::BACKTRACE_DISABLED_MESSAGE.
+     *
+     * @return string
+     */
     public function getError(): string
     {
         $backtrace = $this->routeRule['backtrace'] ?? [];
+
+        if (($backtrace['file'] ?? '') === \Arris\AppRouter::BACKTRACE_DISABLED_MESSAGE) {
+            return 'AppRouter throws exception: ' . $this->getMessage() . ', mentioned in ' . \Arris\AppRouter::BACKTRACE_DISABLED_MESSAGE;
+        }
+
         $file = $backtrace['file'] ?? $this->getFile();
         $line = $backtrace['line'] ?? $this->getLine();
 

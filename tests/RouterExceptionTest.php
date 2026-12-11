@@ -71,6 +71,15 @@ class RouterExceptionTest extends AppRouterTestCase
         AppRouter::dispatch();
     }
 
+    public function testGetErrorMentionsDisabledBacktrace(): void
+    {
+        $e = new AppRouterHandlerError('boom', 500, [
+            'rule' => ['backtrace' => ['file' => AppRouter::BACKTRACE_DISABLED_MESSAGE, 'line' => 0]],
+        ]);
+
+        $this->assertStringContainsString(AppRouter::BACKTRACE_DISABLED_MESSAGE, $e->getError());
+    }
+
     public function testExceptionCanBeConstructedWithoutInfo(): void
     {
         // регрессия: ?: на отсутствующих ключах $info давал "Undefined array key"
