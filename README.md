@@ -20,6 +20,7 @@
 - [Отладка](#отладка)
 - [Примеры](#примеры)
 - [API Reference](#api-reference)
+- [Breaking changes и миграция](#breaking-changes-и-миграция)
 - [Совместимость](#совместимость)
 
 ---
@@ -258,12 +259,20 @@ AppRouter::setOption(AppRouter::OPTION_USE_ALIASES, true);
 
 AppRouter::addAlias('user_id', '\d+');
 AppRouter::addAlias('username', '[a-zA-Z]+');
-// или массивом
-AppRouter::addAlias([['user_id' => '\d+'], ['username' => '[a-zA-Z]+']]);
+// или массивом (ассоциативный: alias => regexp)
+AppRouter::addAlias([
+    'user_id'  => '\d+',
+    'username' => '[a-zA-Z]+',
+]);
 
 AppRouter::get('/user/{user_id}', function ($user_id) {...}, 'user.by_id');
 AppRouter::get('/user/{username}', function ($username) {...}, 'user.by_name');
 ```
+
+> **Важно:** начиная с 2.4.4 `addAlias()` принимает массив **только** в ассоциативном виде
+> `['name' => 'regexp']`. Старый формат «массив пар» `[['name' => 'regexp'], ...]` больше не
+> поддерживается и приводит к `TypeError`. Подробнее — в разделе
+> [Breaking changes и миграция](#breaking-changes-и-миграция).
 
 При запросе `/user/123/` сработает `user.by_id`, при `/user/wombat/` — `user.by_name`.
 Без алиасов оба роута раскрываются в `([^/]+)` и конфликтуют (`BadRouteException`).
@@ -415,11 +424,48 @@ try {
 | `setDefaultNamespace($namespace)` | Неймспейс по умолчанию для строковых хэндлеров |
 | `addHandler($name, $instance)` | Предрегистрация инстанса обработчика |
 | `addHandlerMiddleware($name, $instance)` | Предрегистрация инстанса middleware |
-| `addAlias($name, $regexp = null)` | Добавление алиаса параметра |
+| `addAlias($name, $regexp = null)` | Добавление алиаса: `name`+`regexp` или ассоциативный массив `name => regexp` |
 | `getRoutingRules()` | Все правила маршрутизации |
 | `getRoutingInfo()` | Результат последнего `dispatch()` |
 | `getRoutersNames()` | Список имён маршрутов |
 | `getAliases()` | Список алиасов |
+
+## Breaking changes и миграция
+
+При обновлении между версиями проверьте этот раздел.
+
+### 2.4.4 — формат `addAlias(array)`
+
+`addAlias()` принимает массив **только** в ассоциативном виде `alias => regexp`:
+
+```php
+AppRouter::addAlias([
+    'user_id'  => '\d+',
+    'username' => '[a-zA-Z]+',
+]);
+```
+
+Старый формат «массив пар» больше не поддерживается — второй аргумент получает массив
+и возникает `TypeError`:
+
+```php
+// ❌ Не работает с 2.4.4
+AppRouter::addAlias([
+    ['user_id'  => '\d+'],
+    ['username' => '[a-zA-Z]+'],
+]);
+```
+
+Миграция: уберите один уровень вложенности (см. пример выше).
+
+### 2.5.0 — `init()` полностью сбрасывает состояние
+
+- `init()` обнуляет объявленные роуты и имена, собранный диспетчер, `getRoutingInfo()`,
+  предрегистрированные инстансы (`addHandler()`), namespace/prefix, алиасы, исключения
+  (`exclude()`) и **все опции** (`setOption()`).
+- Вызывайте `setOption()` **после** `init()`.
+- `getRoutingInfo()` возвращает `null`, если `dispatch()` не выполнялся или URI исключён через `exclude()`.
+- `any()` без имени больше не регистрирует маршрут с пустым именем `''`.
 
 ## Совместимость
 

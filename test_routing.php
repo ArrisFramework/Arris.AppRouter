@@ -117,9 +117,10 @@ try {
     AppRouter::setOption(AppRouter::OPTION_DEFAULT_ROUTE, DEFAULT_ROUTE);
 
     AppRouter::addAlias([
-        [ 'userid'    =>  '\d+' ],
-        [ 'username'  =>  '[a-zA-Z]+' ]
+        'userid'    =>  '\d+',
+        'username'  =>  '[a-zA-Z]+'
     ]);
+
 
     AppRouter::get('/', [ DynamicClass::class, 'present_dynamic_method' ], 'root');
 
