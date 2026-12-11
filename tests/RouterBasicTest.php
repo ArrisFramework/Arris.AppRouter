@@ -162,12 +162,37 @@ class RouterBasicTest extends AppRouterTestCase
     {
         $this->setUpRouter();
 
+        AppRouter::get('/get', fn() => null);
+        AppRouter::post('/post', fn() => null);
+        AppRouter::put('/put', fn() => null);
+        AppRouter::patch('/patch', fn() => null);
+        AppRouter::delete('/delete', fn() => null);
+        AppRouter::head('/head', fn() => null);
+        AppRouter::options('/options', fn() => null);
         AppRouter::any('/any', fn() => null);
         AppRouter::addRoute('GET', '/added', fn() => null);
 
         foreach (AppRouter::getRoutingRules() as $rule) {
             $this->assertSame(__FILE__, $rule['backtrace']['file']);
         }
+    }
+
+    public function testNullRouteThrowsTypeErrorForGet(): void
+    {
+        $this->expectException(\TypeError::class);
+        AppRouter::get(null, fn() => null);
+    }
+
+    public function testNullRouteThrowsTypeErrorForAny(): void
+    {
+        $this->expectException(\TypeError::class);
+        AppRouter::any(null, fn() => null);
+    }
+
+    public function testNullRouteThrowsTypeErrorForAddRoute(): void
+    {
+        $this->expectException(\TypeError::class);
+        AppRouter::addRoute('GET', null, fn() => null);
     }
 
     public function testDebugBacktraceDisabledStoresMarker(): void
@@ -203,6 +228,7 @@ class RouterBasicTest extends AppRouterTestCase
         // регрессия: ключ правила вычислялся по методу текущего запроса, а не по методу роута,
         // поэтому пустые хэндлеры GET и POST на одном URI перезаписывали друг друга
         $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_ALLOW_EMPTY_HANDLERS, true);
 
         AppRouter::get('/empty-handler', []);
         AppRouter::post('/empty-handler', []);

@@ -107,93 +107,93 @@ interface AppRouterInterface
     /**
      * Helper method GET
      *
-     * @param $route
-     * @param $handler
-     * @param $name - route internal name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name - route internal name
      * @return void
      */
-    public static function get($route, $handler, $name = null): void;
+    public static function get(string $route, $handler, $name = null): void;
 
     /**
      * Helper method POST
      *
-     * @param $route
-     * @param $handler
-     * @param null $name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      * @return void
      */
-    public static function post($route, $handler, $name = null): void;
+    public static function post(string $route, $handler, $name = null): void;
 
     /**
      * Helper method PUT
      *
-     * @param $route
-     * @param $handler
-     * @param null $name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      * @return void
      */
-    public static function put($route, $handler, $name = null): void;
+    public static function put(string $route, $handler, $name = null): void;
 
     /**
      * Helper method PATCH
      *
-     * @param $route
-     * @param $handler
-     * @param null $name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      * @return void
      */
-    public static function patch($route, $handler, $name = null): void;
+    public static function patch(string $route, $handler, $name = null): void;
 
     /**
      * Helper method DELETE
      *
-     * @param $route
-     * @param $handler
-     * @param null $name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      * @return void
      */
-    public static function delete($route, $handler, $name = null): void;
+    public static function delete(string $route, $handler, $name = null): void;
 
     /**
      * Helper method HEAD
      *
-     * @param $route
-     * @param $handler
-     * @param null $name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      * @return void
      */
-    public static function head($route, $handler, $name = null): void;
+    public static function head(string $route, $handler, $name = null): void;
 
     /**
      * Helper method OPTIONS
      *
-     * @param $route
-     * @param $handler
-     * @param $name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      * @return void
      */
-    public static function options($route, $handler, $name = null): void;
+    public static function options(string $route, $handler, $name = null): void;
 
     /**
      * Устанавливает роут для ВСЕХ методов
      *
-     * @param $route
-     * @param $handler
-     * @param null $name
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      * @return void
      */
-    public static function any($route, $handler, $name = null): void;
+    public static function any(string $route, $handler, $name = null): void;
 
     /**
      * Add route method
      * Добавляет роут с прямым указанием метода
      *
-     * @param $httpMethod
-     * @param $route
-     * @param $handler
-     * @param null $name
+     * @param string|string[] $httpMethod
+     * @param string $route
+     * @param mixed $handler
+     * @param string|null $name
      */
-    public static function addRoute($httpMethod, $route, $handler, $name = null);
+    public static function addRoute($httpMethod, string $route, $handler, $name = null);
 
     /**
      * Create routing group with options

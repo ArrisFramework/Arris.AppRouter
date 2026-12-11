@@ -503,6 +503,8 @@ class AppRouter implements AppRouterInterface
      */
     private static function registerRule(string $httpMethod, string $route, mixed $handler, ?string $name): void
     {
+        self::assertHandlerAllowed($route, $handler);
+
         if ($name !== null) {
             self::$route_names[$name] = self::$current_prefix . $route;
         }
@@ -528,64 +530,67 @@ class AppRouter implements AppRouterInterface
     }
 
     /**
-     * Общий метод создания роута
+     * Проверяет, допустим ли пустой обработчик (null / [] / '').
      *
-     * @param string $httpMethod
+     * Пустые обработчики разрешены только при OPTION_ALLOW_EMPTY_HANDLERS = true:
+     * маршрут регистрируется, но при dispatch() обработчик не вызывается
+     * (middleware при этом выполняются как обычно).
+     *
      * @param string $route
      * @param mixed $handler
-     * @param string|null $name
      * @return void
+     * @throws AppRouterHandlerError
      */
-    private static function addRouteForMethod(string $httpMethod, string $route, mixed $handler, ?string $name): void
+    private static function assertHandlerAllowed(string $route, mixed $handler): void
     {
-        if ($route === null || $handler === null) { // Проверка на null
-            return;
+        if (empty($handler) && !self::$option_allow_empty_handlers) {
+            throw new AppRouterHandlerError(
+                "Handler for route '{$route}' is empty; set OPTION_ALLOW_EMPTY_HANDLERS to TRUE to allow it",
+                500,
+                self::exceptionContext()
+            );
         }
-
-        self::registerRule($httpMethod, $route, $handler, $name);
     }
 
-
-    public static function get($route, $handler, $name = null): void
+    public static function get(string $route, $handler, $name = null): void
     {
-        self::addRouteForMethod('GET', $route, $handler, $name);
+        self::registerRule('GET', $route, $handler, $name);
     }
 
-    public static function post($route, $handler, $name = null): void
+    public static function post(string $route, $handler, $name = null): void
     {
-        self::addRouteForMethod('POST', $route, $handler, $name);
+        self::registerRule('POST', $route, $handler, $name);
     }
 
-    public static function put($route, $handler, $name = null): void
+    public static function put(string $route, $handler, $name = null): void
     {
-        self::addRouteForMethod('PUT', $route, $handler, $name);
+        self::registerRule('PUT', $route, $handler, $name);
     }
 
-    public static function patch($route, $handler, $name = null): void
+    public static function patch(string $route, $handler, $name = null): void
     {
-        self::addRouteForMethod('PATCH', $route, $handler, $name);
+        self::registerRule('PATCH', $route, $handler, $name);
     }
 
-    public static function delete($route, $handler, $name = null): void
+    public static function delete(string $route, $handler, $name = null): void
     {
-        self::addRouteForMethod('DELETE', $route, $handler, $name);
+        self::registerRule('DELETE', $route, $handler, $name);
     }
 
-    public static function head($route, $handler, $name = null): void
+    public static function head(string $route, $handler, $name = null): void
     {
-        self::addRouteForMethod('HEAD', $route, $handler, $name);
+        self::registerRule('HEAD', $route, $handler, $name);
     }
 
-    public static function options($route, $handler, $name = null): void
+    public static function options(string $route, $handler, $name = null): void
     {
-        self::addRouteForMethod('OPTIONS', $route, $handler, $name);
+        self::registerRule('OPTIONS', $route, $handler, $name);
     }
 
-    public static function any($route, $handler, $name = null): void
+    public static function any(string $route, $handler, $name = null): void
     {
-        if (is_null($route) || is_null($handler)) {
-            return;
-        }
+        // проверяем до цикла, чтобы при ошибке не осталось частично зарегистрированных имён
+        self::assertHandlerAllowed($route, $handler);
 
         foreach (self::ALL_HTTP_METHODS as $method) {
             if (!is_null($name)) {
@@ -596,12 +601,8 @@ class AppRouter implements AppRouterInterface
         }
     }
 
-    public static function addRoute($httpMethod, $route, $handler, $name = null): void
+    public static function addRoute($httpMethod, string $route, $handler, $name = null): void
     {
-        if (is_null($route) || is_null($handler)) {
-            return;
-        }
-
         foreach ((array)$httpMethod as $method) {
             self::registerRule($method, $route, $handler, $name);
         }
@@ -962,7 +963,9 @@ class AppRouter implements AppRouterInterface
         } elseif (is_string($handler)) {
             $internal_name = "{$namespace}{$handler}";
         } elseif (is_null($handler)) {
-            return md5($httpMethod . ':' . self::$current_prefix . $route); // никогда не вызывается, потому что is_null(handler) отсекается выше
+            // пустой хендлер (null) — допустим при OPTION_ALLOW_EMPTY_HANDLERS,
+            // ключ строим без участия хендлера
+            return md5($httpMethod . ':' . self::$current_prefix . $route);
         } else {
             // function by name
             $internal_name = $handler;

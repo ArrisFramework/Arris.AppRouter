@@ -4,15 +4,13 @@ namespace Arris\Exceptions;
 
 class AppRouterCommonException extends \RuntimeException
 {
+    /**
+     * Нормализованные данные контекста: всегда содержит ключи
+     * request / uri / method / info / rule (+ любые дополнительные ключи из $info).
+     *
+     * @var array
+     */
     protected array $_info;
-
-    protected $uri = '';
-
-    protected $httpMethod = 'ANY';
-
-    protected $routeInfo = [];
-
-    protected $routeRule = [];
 
     /**
      * Exception constructor
@@ -23,11 +21,13 @@ class AppRouterCommonException extends \RuntimeException
      */
     public function __construct(string $message = "", int $code = 0 , array $info = [])
     {
-        $this->_info = $info;
-        $this->uri = $info['uri'] ?? '';
-        $this->httpMethod = $info['method'] ?? '';
-        $this->routeInfo = $info['info'] ?? [];
-        $this->routeRule = $info['rule'] ?? [];
+        $this->_info = [
+            'request' => $info['request'] ?? trim(($info['method'] ?? '') . ' ' . ($info['uri'] ?? '')),
+            'uri'     => $info['uri'] ?? '',
+            'method'  => $info['method'] ?? '',
+            'info'    => $info['info'] ?? [],
+            'rule'    => $info['rule'] ?? [],
+        ] + $info;
 
         parent::__construct($message, $code, null);
     }
@@ -40,7 +40,7 @@ class AppRouterCommonException extends \RuntimeException
      */
     public function getInfo($key = null)
     {
-        return is_null($key) ? $this->_info : (\array_key_exists($key, $this->_info) ? $this->_info[$key] : null);
+        return is_null($key) ? $this->_info : ($this->_info[$key] ?? null);
     }
 
     /**
@@ -54,7 +54,7 @@ class AppRouterCommonException extends \RuntimeException
      */
     public function getError(): string
     {
-        $backtrace = $this->routeRule['backtrace'] ?? [];
+        $backtrace = $this->_info['rule']['backtrace'] ?? [];
 
         if (($backtrace['file'] ?? '') === \Arris\AppRouter::BACKTRACE_DISABLED_MESSAGE) {
             return 'AppRouter throws exception: ' . $this->getMessage() . ', mentioned in ' . \Arris\AppRouter::BACKTRACE_DISABLED_MESSAGE;

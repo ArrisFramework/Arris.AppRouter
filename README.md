@@ -145,8 +145,7 @@ AppRouter::addRoute(['GET', 'POST'], $route, $handler, $name = null);
 | `'Class@method'` | тип метода определяется рефлексией; динамический метод → инстанс класса |
 | `'Class@'` | вызывается `__invoke()` класса |
 | `'function_name'` | обычная функция |
-| `[]` | пустой хэндлер: прогоняются только middleware; требует `allowEmptyHandlers: true` |
-| `null` | роут **не регистрируется** — запрос упадёт в `AppRouterNotFoundException` (404) |
+| `[]` или `null` | пустой хэндлер: маршрут регистрируется, хэндлер не вызывается, middleware выполняются. Требует `allowEmptyHandlers: true`; при `false` — `AppRouterHandlerError` **на этапе объявления** |
 
 ### Именование маршрутов
 
@@ -301,7 +300,7 @@ catch (AppRouterNotFoundException $e) {
 
 ```php
 AppRouter::OPTION_ALLOW_EMPTY_GROUPS      // разрешить пустые группы (default false)
-AppRouter::OPTION_ALLOW_EMPTY_HANDLERS    // разрешить пустые хэндлеры [] (default false)
+AppRouter::OPTION_ALLOW_EMPTY_HANDLERS    // разрешить пустые хэндлеры null/[] (default false; при false — исключение при объявлении)
 AppRouter::OPTION_DEFAULT_ROUTE           // значение getRouter() для пустых/ненайденных имён (default '/')
 AppRouter::OPTION_USE_ALIASES             // включить алиасы параметров (default false)
 AppRouter::OPTION_DEBUG_BACKTRACE         // собирать backtrace при регистрации роутов (default true)
@@ -466,6 +465,16 @@ AppRouter::addAlias([
 - Вызывайте `setOption()` **после** `init()`.
 - `getRoutingInfo()` возвращает `null`, если `dispatch()` не выполнялся или URI исключён через `exclude()`.
 - `any()` без имени больше не регистрирует маршрут с пустым именем `''`.
+
+### 2.5.6 — строгая типизация `route` и пустые хендлеры
+
+- `$route` во всех методах объявления маршрутов теперь типизирован как `string`:
+  `get(null, ...)` / `any(null, ...)` / `addRoute(..., null, ...)` дают `TypeError` (раньше `any`/`addRoute` молча игнорировали `null`).
+- Пустой хендлер (`null` или `[]`) регулируется `OPTION_ALLOW_EMPTY_HANDLERS`:
+  - `false` (default) — `AppRouterHandlerError` **на этапе объявления** маршрута; правило и имя не создаются;
+  - `true` — маршрут и имя регистрируются, при `dispatch()` хендлер не вызывается, middleware выполняются.
+  Раньше `null`-хендлер молча не регистрировал маршрут, а `[]` падал только на `dispatch()`.
+- `getInfo()` всегда содержит ключи `request`, `uri`, `method`, `info`, `rule`; `getInfo('uri')` и т.п. возвращают `''`/`[]` вместо `null` для исключения, созданного без контекста.
 
 ## Совместимость
 

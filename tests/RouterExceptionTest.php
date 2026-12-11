@@ -61,14 +61,66 @@ class RouterExceptionTest extends AppRouterTestCase
         }
     }
 
-    public function testEmptyHandlerThrowsHandlerError(): void
+    public function testEmptyArrayHandlerThrowsAtDeclarationWhenDisallowed(): void
+    {
+        $this->expectException(AppRouterHandlerError::class);
+        AppRouter::get('/empty', []);
+    }
+
+    public function testNullHandlerThrowsAtDeclarationWhenDisallowed(): void
+    {
+        $this->expectException(AppRouterHandlerError::class);
+        AppRouter::get('/empty', null);
+    }
+
+    public function testRejectedEmptyHandlerDoesNotLeavePartialState(): void
+    {
+        try {
+            AppRouter::any('/empty', [], 'empty');
+            $this->fail('Expected AppRouterHandlerError');
+        } catch (AppRouterHandlerError $e) {
+            // expected
+        }
+
+        $this->assertSame([], AppRouter::getRoutingRules());
+        $this->assertSame([], AppRouter::getRoutersNames());
+    }
+
+    public function testAllowedNullHandlerIsRegisteredAndDoesNothing(): void
     {
         $this->setUpRouter(['REQUEST_URI' => '/empty', 'REQUEST_METHOD' => 'GET']);
+        AppRouter::setOption(AppRouter::OPTION_ALLOW_EMPTY_HANDLERS, true);
+
+        $middlewareCalled = false;
+
+        AppRouter::group(
+            before: function () use (&$middlewareCalled): void {
+                $middlewareCalled = true;
+            },
+            callback: function (): void {
+                AppRouter::get('/empty', null, 'empty');
+            }
+        );
+
+        $this->assertSame('/empty', AppRouter::getRoutersNames()['empty']);
+        $this->assertCount(1, AppRouter::getRoutingRules());
+
+        // пустой обработчик не вызывается, но middleware работают
+        AppRouter::dispatch();
+
+        $this->assertTrue($middlewareCalled);
+    }
+
+    public function testAllowedEmptyArrayHandlerIsRegisteredAndDoesNothing(): void
+    {
+        $this->setUpRouter(['REQUEST_URI' => '/empty', 'REQUEST_METHOD' => 'GET']);
+        AppRouter::setOption(AppRouter::OPTION_ALLOW_EMPTY_HANDLERS, true);
 
         AppRouter::get('/empty', []);
 
-        $this->expectException(AppRouterHandlerError::class);
         AppRouter::dispatch();
+
+        $this->assertCount(1, AppRouter::getRoutingRules());
     }
 
     public function testGetErrorMentionsDisabledBacktrace(): void
@@ -80,12 +132,31 @@ class RouterExceptionTest extends AppRouterTestCase
         $this->assertStringContainsString(AppRouter::BACKTRACE_DISABLED_MESSAGE, $e->getError());
     }
 
-    public function testExceptionCanBeConstructedWithoutInfo(): void
+    public function testExceptionInfoIsNormalized(): void
     {
-        // регрессия: ?: на отсутствующих ключах $info давал "Undefined array key"
+        // регрессия: getInfo('uri') возвращал null, хотя свойства имели дефолты
         $e = new AppRouterHandlerError('nope', 500);
 
-        $this->assertSame([], $e->getInfo());
+        $this->assertSame('', $e->getInfo('uri'));
+        $this->assertSame('', $e->getInfo('method'));
+        $this->assertSame('', $e->getInfo('request'));
+        $this->assertSame([], $e->getInfo('info'));
+        $this->assertSame([], $e->getInfo('rule'));
+        $this->assertNull($e->getInfo('unknown'));
         $this->assertStringContainsString('nope', $e->getError());
+    }
+
+    public function testExceptionInfoKeepsProvidedValues(): void
+    {
+        $e = new AppRouterHandlerError('nope', 500, [
+            'uri'    => '/missing',
+            'method' => 'GET',
+            'rule'   => ['backtrace' => ['file' => '/app/routes.php', 'line' => 42]],
+        ]);
+
+        $this->assertSame('/missing', $e->getInfo('uri'));
+        $this->assertSame('GET', $e->getInfo('method'));
+        $this->assertSame('GET /missing', $e->getInfo('request'));
+        $this->assertStringContainsString('/app/routes.php at line 42', $e->getError());
     }
 }
