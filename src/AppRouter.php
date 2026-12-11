@@ -221,7 +221,7 @@ class AppRouter implements AppRouterInterface
      * @inheritDoc
      */
     public function __construct(
-        LoggerInterface $logger = null,
+        ?LoggerInterface $logger = null,
         string $namespace = '',
         string $prefix = '',
         bool $allowEmptyGroups = false,
@@ -242,7 +242,7 @@ class AppRouter implements AppRouterInterface
      * @inheritDoc
      */
     public static function init(
-        LoggerInterface $logger = null,
+        ?LoggerInterface $logger = null,
         string $namespace = '',
         string $prefix = '',
         bool $allowEmptyGroups = false,
@@ -567,8 +567,22 @@ class AppRouter implements AppRouterInterface
         }
     }
 
-    public static function group(string $prefix = '', string $namespace = '', $before = null, $after = null, callable $callback = null, array $alias = []):bool
+    /**
+     * Создаёт группу роутов с общим префиксом, namespace и middleware.
+     *
+     * @param string $prefix
+     * @param string $namespace
+     * @param mixed $before
+     * @param mixed $after
+     * @param callable|null $callback
+     * @param array $alias ЗАРЕЗЕРВИРОВАНО: алиасы уровня группы (в будущем). Сейчас не используется;
+     *                     глобальные алиасы задаются через AppRouter::addAlias().
+     * @return bool
+     */
+    public static function group(string $prefix = '', string $namespace = '', $before = null, $after = null, ?callable $callback = null, array $alias = []):bool
     {
+        // $alias зарезервирован под будущий механизм алиасов для группы; см. docblock выше.
+
         if (empty($callback) && !self::$option_allow_empty_groups) {
             return false;
         }

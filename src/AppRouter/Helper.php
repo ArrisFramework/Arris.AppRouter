@@ -26,7 +26,7 @@ class Helper implements AppRouterHelperInterface
 
         foreach ($routingRules as $route) {
             // HTTP Method + Route
-            $methodRoute = "{$route['httpMethod']} {$route['route']}";
+            // $methodRoute = "{$route['httpMethod']} {$route['route']}"; // не используется: метод и роут выводятся отдельными колонками
 
             // Handler
             $handler = '';
@@ -112,7 +112,7 @@ class Helper implements AppRouterHelperInterface
      * @param string $default
      * @return string
      */
-    private static function formatMiddlewares(\Arris\AppRouter\Stack $middlewares = null, string $separator = '<br>', string $default = '-'):string
+    private static function formatMiddlewares(?Stack $middlewares = null, string $separator = '<br>', string $default = '-'):string
     {
         $result = [];
         if ($middlewares instanceof \Arris\AppRouter\Stack) {

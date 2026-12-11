@@ -16,7 +16,7 @@ interface AppRouterInterface
      * @param bool $allowEmptyHandlers
      */
     public function __construct(
-        LoggerInterface $logger = null,
+        ?LoggerInterface $logger = null,
         string $namespace = '',
         string $prefix = '',
         bool $allowEmptyGroups = false,
@@ -39,7 +39,7 @@ interface AppRouterInterface
      *     null - используется $_SERVER
      */
     public static function init(
-        LoggerInterface $logger = null,
+        ?LoggerInterface $logger = null,
         string $namespace = '',
         string $prefix = '',
         bool $allowEmptyGroups = false,
@@ -200,10 +200,11 @@ interface AppRouterInterface
      * @param null $before - before (middleware handler)
      * @param null $after - after (middleware handler)
      * @param callable|null $callback inline callback function with group definition
-     * @param array $alias
+     * @param array $alias ЗАРЕЗЕРВИРОВАНО: алиасы уровня группы (в будущем). Сейчас не используется;
+     *                     глобальные алиасы задаются через AppRouter::addAlias().
      * @return bool
      */
-    public static function group(string $prefix = '', string $namespace = '', $before = null, $after = null, callable $callback = null, array $alias = []): bool;
+    public static function group(string $prefix = '', string $namespace = '', $before = null, $after = null, ?callable $callback = null, array $alias = []): bool;
 
     /**
      * Dispatch routing
