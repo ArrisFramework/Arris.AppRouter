@@ -25,9 +25,19 @@
             "email": "karel.wintersky@yandex.ru"
         }
     ],
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../Arris.Toolkit.Callbacks",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
     "require": {
         "php": "8.*",
-        "psr/log": "*"
+        "psr/log": "*",
+        "karelwintersky/arris.toolkit.callbacks": "*@dev"
     },
     "require-dev": {
         "karelwintersky/arris": "*",

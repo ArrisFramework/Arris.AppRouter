@@ -9,20 +9,22 @@ use Arris\AppRouter\Stack;
 use Arris\Exceptions\AppRouterHandlerError;
 use Arris\Exceptions\AppRouterMethodNotAllowedException;
 use Arris\Exceptions\AppRouterNotFoundException;
+use Arris\Toolkit\CallbackResolver;
+use Arris\Toolkit\Exceptions\CallbackException;
+use Arris\Toolkit\Exceptions\CallbackInvalidException;
+use Arris\Toolkit\Exceptions\CallbackNotFoundException;
+use Arris\Toolkit\InstanceRegistry;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 use function array_key_exists;
 use function call_user_func_array;
-use function class_exists;
 use function debug_backtrace;
-use function function_exists;
 use function is_array;
 use function is_callable;
 use function is_null;
 use function is_string;
 use function md5;
-use function method_exists;
 use function preg_replace;
 use function preg_replace_callback;
 use function preg_split;
@@ -127,20 +129,24 @@ class AppRouter implements AppRouterInterface
     private static Stack $stack_middlewares_after;
 
     /**
-     * Инстансы middlewares ( class_name => class_instance )
-     * @var array
+     * Реестр инстансов middleware (предрегистрация addHandlerMiddleware + memoize).
      */
-    private static array $instances_middlewares = [];
+    private static ?InstanceRegistry $instances_middlewares = null;
 
     /**
-     * Инстансы классов, переданных в AppRouter через имитацию механизма Container
-     * Содержат XXX::class => <instance>
-     *
-     * Данные в массив добавляются через метод addHandler() ( + addMiddlewareHandler ?)
-     *
-     * @var array
+     * Реестр инстансов обычных хендлеров (предрегистрация addHandler, без memoize).
      */
-    private static array $instances = [];
+    private static ?InstanceRegistry $instances = null;
+
+    /**
+     * Резолвер обычных хендлеров (remember: false).
+     */
+    private static ?CallbackResolver $handler_resolver = null;
+
+    /**
+     * Резолвер middleware (remember: true).
+     */
+    private static ?CallbackResolver $middleware_resolver = null;
 
     /**
      * @var array
@@ -281,8 +287,10 @@ class AppRouter implements AppRouterInterface
         self::$routeInfo = null;
         self::$routeRule = [];
         self::$route_parts = [];
-        self::$instances = [];
-        self::$instances_middlewares = [];
+        self::$instances = null;
+        self::$instances_middlewares = null;
+        self::$handler_resolver = null;
+        self::$middleware_resolver = null;
         self::$current_namespace = '';
         self::$current_prefix = '';
         self::$stack_aliases = [];
@@ -472,7 +480,8 @@ class AppRouter implements AppRouterInterface
      */
     public static function addHandler(string $name, object|callable $class):void
     {
-        self::$instances[ $name ] = $class;
+        self::handlerResolver();
+        self::$instances->register($name, $class);
     }
 
     /**
@@ -485,7 +494,8 @@ class AppRouter implements AppRouterInterface
      */
     public static function addHandlerMiddleware(string $name, object|callable $class):void
     {
-        self::$instances_middlewares[ $name ] = $class;
+        self::middlewareResolver();
+        self::$instances_middlewares->register($name, $class);
     }
 
     /**
@@ -827,7 +837,7 @@ class AppRouter implements AppRouterInterface
         // На стадии компиляции хэндлера происходит инстанциирование.
         // По-хорошему, надо это разделить - на компиляцию, проверку и инстанциирование
 
-        $actor = self::compileHandler($handler, false, 'default');
+        $actor = self::compileHandler($handler);
 
         // Handler пустой или некорректный
         if (empty($handler) && !self::$option_allow_empty_handlers) {
@@ -976,60 +986,55 @@ class AppRouter implements AppRouterInterface
     }
 
     /**
-     * Проверяет существование класса или кидает исключение AppRouterHandlerError
-     *
-     * @param $class
-     * @param bool $is_static
-     * @return void
+     * Резолвер обычных хендлеров (remember: false) и его реестр предрегистрации.
      */
-    private static function checkClassExists($class, bool $is_static = false): void
+    private static function handlerResolver(): CallbackResolver
     {
-        // быстрее, чем рефлексия
-        if (!class_exists($class)){
-            $prompt = $is_static ? "Static class" : "Class";
-            self::$logger->error("{$prompt} '{$class}' not defined.", self::loggerContext(['class' => $class]));
-            throw new AppRouterHandlerError("{$prompt} '{$class}' not defined", 500, self::exceptionContext());
+        if (self::$handler_resolver === null) {
+            self::$instances ??= new InstanceRegistry();
+            self::$handler_resolver = new CallbackResolver(self::$instances, remember: false);
         }
+
+        return self::$handler_resolver;
     }
 
     /**
-     * Проверяет существование метода в классе или кидает исключение AppRouterHandlerError
-     *
-     * @param $class
-     * @param $method
-     * @param bool $is_static
-     * @return void
+     * Резолвер middleware (remember: true) и его реестр (предрегистрация + memoize).
      */
-    private static function checkMethodExists($class, $method, bool $is_static = false): void
+    private static function middlewareResolver(): CallbackResolver
     {
-        $prompt = $is_static ? 'static class' : 'class';
-
-        if (empty($method)) {
-            self::$logger->error("Method can't be empty at {$prompt} '{$class}'", self::loggerContext(['class' => $class]));
-            throw new AppRouterHandlerError("Method can't be empty at {$prompt} '{$class}'", 500, self::exceptionContext());
+        if (self::$middleware_resolver === null) {
+            self::$instances_middlewares ??= new InstanceRegistry();
+            self::$middleware_resolver = new CallbackResolver(self::$instances_middlewares, remember: true);
         }
 
-        // быстрее, чем рефлексия
-        if (!method_exists($class, $method)){
-            self::$logger->error("Method '{$method}' not defined at {$prompt} '{$class}'", self::loggerContext(['class' => $class]));
-            throw new AppRouterHandlerError("Method '{$method}' not defined at {$prompt} '{$class}'", 500, self::exceptionContext());
-        }
+        return self::$middleware_resolver;
     }
 
     /**
-     * Проверяет существование функции с указанным именем или кидает исключение AppRouterHandlerError
-     *
-     * @param $handler
-     * @return bool
-     * @throws AppRouterHandlerError
+     * Превращает исключение CallbackResolver в AppRouterHandlerError с роут-контекстом и логом.
      */
-    private static function checkFunctionExists($handler): bool
+    private static function wrapCallbackException(CallbackException $e): AppRouterHandlerError
     {
-        if (!function_exists($handler)){
-            self::$logger->error("Handler function '{$handler}' not found", self::loggerContext(['handler' => $handler]));
-            throw new AppRouterHandlerError("Handler function '{$handler}' not found", 500, self::exceptionContext());
+        $context = [];
+
+        if ($e instanceof CallbackInvalidException || $e instanceof CallbackNotFoundException) {
+            $context['reason'] = $e->reason;
+
+            if ($e->class !== null) {
+                $context['class'] = $e->class;
+            }
+            if ($e->method !== null) {
+                $context['method'] = $e->method;
+            }
+            if ($e->function !== null) {
+                $context['handler'] = $e->function;
+            }
         }
-        return true;
+
+        self::$logger->error($e->getMessage(), self::loggerContext($context));
+
+        return new AppRouterHandlerError($e->getMessage(), 500, self::exceptionContext());
     }
 
     private static function compileHandlerMiddleware($handler): array|\Closure|string
@@ -1038,112 +1043,32 @@ class AppRouter implements AppRouterInterface
             return [];
         }
 
-        if ($handler instanceof \Closure) {
-            return $handler;
+        try {
+            return self::middlewareResolver()->resolve($handler);
+        } catch (CallbackException $e) {
+            throw self::wrapCallbackException($e);
         }
-
-        if (is_array($handler)) {
-            $class = $handler[0];
-            $method = $handler[1] ?? '__invoke';
-        } elseif (is_string($handler) && str_contains($handler, '@')) {
-            list($class, $method) = Helper::explode($handler, [null, '__invoke'], '@');
-        } else {
-            // остался вариант "функция"
-            self::checkFunctionExists($handler);
-            return $handler;
-        }
-
-        self::checkClassExists($class);
-        self::checkMethodExists($class, $method);
-
-        if (array_key_exists($class, self::$instances_middlewares)) {
-            $i_class = self::$instances_middlewares[$class];
-        } else {
-            $i_class = self::$instances_middlewares[$class] = new $class();
-        }
-
-        return [ $i_class, $method ];
     }
 
     /**
-     * Компилирует хэндлер из строчки, замыкания или массива [класс, метод] в действующий хэндлер
-     * с отловом ошибок несуществования роута. Этот метод вызывается только для целевых вызовов,
-     * хэндлер посредника компилируется методом compileHandlerMiddleware()
+     * Компилирует хэндлер (Closure, функция, 'Class@method', 'Class::method',
+     * [Class, method], [Class]) в готовый callable через CallbackResolver.
      *
-     * @param $handler
-     * @param bool $is_middleware
+     * @param mixed $handler
      * @return array|\Closure|string
+     * @throws AppRouterHandlerError
      */
-    private static function compileHandler($handler, bool $is_middleware = false): array|\Closure|string
+    private static function compileHandler($handler): array|\Closure|string
     {
         if (empty($handler)) {
             return [];
         }
 
-        // closure
-        if ($handler instanceof \Closure) {
-            return $handler;
+        try {
+            return self::handlerResolver()->resolve($handler);
+        } catch (CallbackException $e) {
+            throw self::wrapCallbackException($e);
         }
-
-        // [ \Path\To\Class:class, "method" ]
-        if (is_array($handler)) {
-
-            if (count($handler) == 2) {
-                list($class, $method) = $handler;
-            } else {
-                $class = $handler[0];
-                $method = '__invoke';
-            }
-
-            self::checkClassExists($class);
-            self::checkMethodExists($class, $method);
-
-            //@todo: тут надо бы передавать параметры в конструктор, всякие HTTP_REQUEST, HTTP_RESPONSE
-
-            if (array_key_exists($class, self::$instances)) {
-                $i_class = self::$instances[$class];
-            } else {
-                $i_class = new $class();
-            }
-
-            return [ $i_class, $method ];
-        }
-
-        // isString
-        if (is_string($handler) && str_contains($handler, '@')) {
-            // 'Class@method'
-
-            list($class, $method) = Helper::explode($handler, [null, '__invoke'], '@');
-            self::checkClassExists($class);
-            self::checkMethodExists($class, $method);
-
-            try {
-                $reflection = new \ReflectionClass($class);
-                $reflected_method = $reflection->getMethod($method);
-
-                if ($reflected_method->isStatic()) {
-                    $handler = [ $class, $method ];
-                } else {
-                    //@todo: тут надо бы передавать параметры в конструктор, всякие HTTP_REQUEST, HTTP_RESPONSE
-                    $handler = [ new $class(), $method ];
-                }
-
-            } catch (\ReflectionException $e) {
-                // метод не существует!
-                // но это исключение никогда не будет кинуто, потому что наличие метода проверено выше
-
-                self::$logger->error("Method '{$method}' not defined at '{$class}'", self::loggerContext(['class' => $class]));
-                throw new AppRouterHandlerError("Method '{$method}' not defined at '{$class}'", 500, self::exceptionContext());
-            }
-
-            return $handler;
-        }
-
-        // остался вариант "функция"
-
-        self::checkFunctionExists($handler);
-
-        return $handler;
     }
 
     /**
