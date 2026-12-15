@@ -14,6 +14,7 @@ interface AppRouterInterface
      * @param string $prefix
      * @param bool $allowEmptyGroups
      * @param bool $allowEmptyHandlers
+     * @param array|null $customDataSource
      */
     public function __construct(
         ?LoggerInterface $logger = null,
@@ -112,7 +113,7 @@ interface AppRouterInterface
      * @param string|null $name - route internal name
      * @return void
      */
-    public static function get(string $route, $handler, $name = null): void;
+    public static function get(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Helper method POST
@@ -122,7 +123,7 @@ interface AppRouterInterface
      * @param string|null $name
      * @return void
      */
-    public static function post(string $route, $handler, $name = null): void;
+    public static function post(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Helper method PUT
@@ -132,7 +133,7 @@ interface AppRouterInterface
      * @param string|null $name
      * @return void
      */
-    public static function put(string $route, $handler, $name = null): void;
+    public static function put(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Helper method PATCH
@@ -142,7 +143,7 @@ interface AppRouterInterface
      * @param string|null $name
      * @return void
      */
-    public static function patch(string $route, $handler, $name = null): void;
+    public static function patch(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Helper method DELETE
@@ -152,7 +153,7 @@ interface AppRouterInterface
      * @param string|null $name
      * @return void
      */
-    public static function delete(string $route, $handler, $name = null): void;
+    public static function delete(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Helper method HEAD
@@ -162,7 +163,7 @@ interface AppRouterInterface
      * @param string|null $name
      * @return void
      */
-    public static function head(string $route, $handler, $name = null): void;
+    public static function head(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Helper method OPTIONS
@@ -172,7 +173,7 @@ interface AppRouterInterface
      * @param string|null $name
      * @return void
      */
-    public static function options(string $route, $handler, $name = null): void;
+    public static function options(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Устанавливает роут для ВСЕХ методов
@@ -182,7 +183,7 @@ interface AppRouterInterface
      * @param string|null $name
      * @return void
      */
-    public static function any(string $route, $handler, $name = null): void;
+    public static function any(string $route, mixed $handler, ?string $name = null): void;
 
     /**
      * Add route method
@@ -193,7 +194,7 @@ interface AppRouterInterface
      * @param mixed $handler
      * @param string|null $name
      */
-    public static function addRoute($httpMethod, string $route, $handler, $name = null);
+    public static function addRoute($httpMethod, string $route, mixed $handler, ?string $name = null);
 
     /**
      * Create routing group with options

@@ -130,21 +130,27 @@ class AppRouter implements AppRouterInterface
 
     /**
      * Реестр инстансов middleware (предрегистрация addHandlerMiddleware + memoize).
+     * @var InstanceRegistry|null
      */
     private static ?InstanceRegistry $instances_middlewares = null;
 
     /**
      * Реестр инстансов обычных хендлеров (предрегистрация addHandler, без memoize).
+     * @var InstanceRegistry|null
      */
     private static ?InstanceRegistry $instances = null;
 
     /**
      * Резолвер обычных хендлеров (remember: false).
+     *
+     * @var CallbackResolver|null
      */
     private static ?CallbackResolver $handler_resolver = null;
 
     /**
      * Резолвер middleware (remember: true).
+     *
+     * @var CallbackResolver|null
      */
     private static ?CallbackResolver $middleware_resolver = null;
 
@@ -275,7 +281,7 @@ class AppRouter implements AppRouterInterface
         bool $allowEmptyHandlers = false,
         bool $useAliases = false,
         ?array $customDataSource = null
-    )
+    ): void
     {
         // Полный сброс накопленного состояния. init() должен давать чистое состояние
         // даже при повторном вызове в одном процессе (CLI, воркеры, тесты): иначе
@@ -452,17 +458,11 @@ class AppRouter implements AppRouterInterface
                 continue;
             }
 
-            switch ($char) {
-                case '*':
-                    $regex .= '[^/]*';
-                    break;
-                case '?':
-                    $regex .= '[^/]';
-                    break;
-                default:
-                    $regex .= \preg_quote($char, '~');
-                    break;
-            }
+            $regex .= match ($char) {
+                '*' => '[^/]*',
+                '?' => '[^/]',
+                default => \preg_quote($char, '~'),
+            };
         }
 
         return '~^' . $regex . '$~';
@@ -528,14 +528,14 @@ class AppRouter implements AppRouterInterface
             'namespace'     =>  self::$current_namespace,
             'name'          =>  $name,
             'middlewares'   =>  [
-                'before'    =>  clone self::$stack_middlewares_before,
-                'after'     =>  clone self::$stack_middlewares_after
-            ],
+                    'before'    =>  clone self::$stack_middlewares_before,
+                    'after'     =>  clone self::$stack_middlewares_after
+                ],
             // frame[0] — вызов registerRule(), frame[1] — вызов публичного метода,
             // из которого зарегистрирован роут
             'backtrace'     =>  self::$option_debug_backtrace_enable
-                ? debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]
-                : ['file' => self::BACKTRACE_DISABLED_MESSAGE, 'line' => 0]
+                                ? debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]
+                                : ['file' => self::BACKTRACE_DISABLED_MESSAGE, 'line' => 0]
         ];
     }
 
@@ -562,42 +562,42 @@ class AppRouter implements AppRouterInterface
         }
     }
 
-    public static function get(string $route, $handler, $name = null): void
+    public static function get(string $route, mixed $handler, ?string $name = null): void
     {
         self::registerRule('GET', $route, $handler, $name);
     }
 
-    public static function post(string $route, $handler, $name = null): void
+    public static function post(string $route, mixed $handler, ?string $name = null): void
     {
         self::registerRule('POST', $route, $handler, $name);
     }
 
-    public static function put(string $route, $handler, $name = null): void
+    public static function put(string $route, mixed $handler, ?string $name = null): void
     {
         self::registerRule('PUT', $route, $handler, $name);
     }
 
-    public static function patch(string $route, $handler, $name = null): void
+    public static function patch(string $route, mixed $handler, ?string $name = null): void
     {
         self::registerRule('PATCH', $route, $handler, $name);
     }
 
-    public static function delete(string $route, $handler, $name = null): void
+    public static function delete(string $route, mixed $handler, ?string $name = null): void
     {
         self::registerRule('DELETE', $route, $handler, $name);
     }
 
-    public static function head(string $route, $handler, $name = null): void
+    public static function head(string $route, mixed $handler, ?string $name = null): void
     {
         self::registerRule('HEAD', $route, $handler, $name);
     }
 
-    public static function options(string $route, $handler, $name = null): void
+    public static function options(string $route, mixed $handler, ?string $name = null): void
     {
         self::registerRule('OPTIONS', $route, $handler, $name);
     }
 
-    public static function any(string $route, $handler, $name = null): void
+    public static function any(string $route, mixed $handler, ?string $name = null): void
     {
         // проверяем до цикла, чтобы при ошибке не осталось частично зарегистрированных имён
         self::assertHandlerAllowed($route, $handler);
@@ -611,7 +611,7 @@ class AppRouter implements AppRouterInterface
         }
     }
 
-    public static function addRoute($httpMethod, string $route, $handler, $name = null): void
+    public static function addRoute($httpMethod, string $route, mixed $handler, ?string $name = null): void
     {
         foreach ((array)$httpMethod as $method) {
             self::registerRule($method, $route, $handler, $name);
@@ -987,6 +987,8 @@ class AppRouter implements AppRouterInterface
 
     /**
      * Резолвер обычных хендлеров (remember: false) и его реестр предрегистрации.
+     *
+     * @return CallbackResolver
      */
     private static function handlerResolver(): CallbackResolver
     {
@@ -1000,6 +1002,8 @@ class AppRouter implements AppRouterInterface
 
     /**
      * Резолвер middleware (remember: true) и его реестр (предрегистрация + memoize).
+     *
+     * @return CallbackResolver
      */
     private static function middlewareResolver(): CallbackResolver
     {
@@ -1013,6 +1017,9 @@ class AppRouter implements AppRouterInterface
 
     /**
      * Превращает исключение CallbackResolver в AppRouterHandlerError с роут-контекстом и логом.
+     *
+     * @param CallbackException $e
+     * @return AppRouterHandlerError
      */
     private static function wrapCallbackException(CallbackException $e): AppRouterHandlerError
     {
@@ -1037,7 +1044,12 @@ class AppRouter implements AppRouterInterface
         return new AppRouterHandlerError($e->getMessage(), 500, self::exceptionContext());
     }
 
-    private static function compileHandlerMiddleware($handler): array|\Closure|string
+    /**
+     * @param mixed $handler
+     *
+     * @return array|\Closure|string
+     */
+    private static function compileHandlerMiddleware(mixed $handler): array|\Closure|string
     {
         if (empty($handler)) {
             return [];
@@ -1058,7 +1070,7 @@ class AppRouter implements AppRouterInterface
      * @return array|\Closure|string
      * @throws AppRouterHandlerError
      */
-    private static function compileHandler($handler): array|\Closure|string
+    private static function compileHandler(mixed $handler): array|\Closure|string
     {
         if (empty($handler)) {
             return [];
