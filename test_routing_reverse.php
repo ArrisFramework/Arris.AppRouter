@@ -109,6 +109,8 @@ $strictCases = [
     ['getRouter — отсутствует параметр', static fn() => AppRouter::getRouter('user.simple', [])],
     ['getRouter — значение не проходит regex', static fn() => AppRouter::getRouter('post', ['id' => 'abc'])],
     ['getRouter — неизвестный маршрут', static fn() => AppRouter::getRouter('missing')],
+    ['makeRouter — лишний параметр (не ошибка)', static fn() => AppRouter::makeRouter('user.simple', ['id' => 42, 'extra' => 'x'])],
+    ['getRouter — лишний параметр (не ошибка)', static fn() => AppRouter::getRouter('user.simple', ['id' => 42, 'extra' => 'x'])],
 ];
 
 $strictRows = [];
@@ -254,6 +256,10 @@ if ($isHtml) {
     <?php endforeach; ?>
     </tbody>
 </table>
+<div class="note">
+    Лишние параметры не считаются ошибкой даже в строгом режиме: они попадают в
+    <code>unmatchedSubstitutions</code> результата и логируются на уровне <code>debug</code>.
+</div>
 </body>
 </html>
 <?php
@@ -345,3 +351,5 @@ echo reverseCliTable(
     ['#', 'Операция', 'Результат', 'Исключение', 'getInfo()'],
     $cliStrictRows
 );
+
+echo PHP_EOL . 'Лишние параметры не считаются ошибкой даже в строгом режиме: попадают в unmatchedSubstitutions и логируются на debug.' . PHP_EOL;

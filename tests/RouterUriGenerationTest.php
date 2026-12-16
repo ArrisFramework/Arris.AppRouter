@@ -146,6 +146,22 @@ class RouterUriGenerationTest extends AppRouterTestCase
         $this->assertSame(AppRouterUriGenerationException::REASON_UNKNOWN_ROUTE, $e2->getInfo('reason'));
     }
 
+    public function testStrictModeDoesNotTreatExtraParameterAsError(): void
+    {
+        $logger = new RecordingLogger();
+        AppRouter::init(logger: $logger, customDataSource: ['REQUEST_URI' => '/', 'REQUEST_METHOD' => 'GET']);
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_THROW_ON_ERROR, true);
+        AppRouter::get('/user/{id}', fn() => null, 'user');
+
+        $this->assertSame('/user/42', AppRouter::makeRouter('user', ['id' => 42, 'extra' => 'x']));
+        $this->assertSame('/user/42', AppRouter::getRouter('user', ['id' => 42, 'extra' => 'x']));
+
+        $debug = array_values(array_filter($logger->records, static fn(array $r): bool => $r['level'] === 'debug'));
+        $this->assertCount(2, $debug);
+        $this->assertSame(['extra'], $debug[0]['context']['unmatched']);
+        $this->assertSame(['extra'], $debug[1]['context']['unmatched']);
+    }
+
     public function testWildcardWorksInBothModes(): void
     {
         $this->setUpRouter();
