@@ -29,10 +29,6 @@ final class RouteBuilder
 
     private bool $throwOnError;
 
-    private bool $replaceOptionalSlash;
-
-    private bool $removeOptionalGroups;
-
     private string $defaultRoute;
 
     /**
@@ -46,8 +42,6 @@ final class RouteBuilder
         array $aliases,
         bool $useAliases,
         bool $throwOnError,
-        bool $replaceOptionalSlash,
-        bool $removeOptionalGroups,
         string $defaultRoute
     ) {
         $this->routeNames = $routeNames;
@@ -55,8 +49,6 @@ final class RouteBuilder
         $this->aliases = $aliases;
         $this->useAliases = $useAliases;
         $this->throwOnError = $throwOnError;
-        $this->replaceOptionalSlash = $replaceOptionalSlash;
-        $this->removeOptionalGroups = $removeOptionalGroups;
         $this->defaultRoute = $defaultRoute;
     }
 
@@ -96,13 +88,10 @@ final class RouteBuilder
             );
         }
 
-        if ($this->replaceOptionalSlash) {
-            $resultRoute = preg_replace('/\[\/]$/', '/', $resultRoute);
-        }
-
-        if ($this->removeOptionalGroups) {
-            $resultRoute = preg_replace('/\[.+\]$/', '', $resultRoute);
-        }
+        // Legacy-поведение getRouter(): оконечный необязательный слэш делаем
+        // обязательным, затем отрезаем оставшиеся опциональные группы.
+        $resultRoute = preg_replace('/\[\/]$/', '/', $resultRoute);
+        $resultRoute = preg_replace('/\[.+\]$/', '', $resultRoute);
 
         $routePlaceholders = $this->placeholderNames($route);
         $unmatched = array_diff_key($parts, $routePlaceholders);

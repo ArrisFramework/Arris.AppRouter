@@ -208,20 +208,6 @@ class AppRouter implements AppRouterInterface
     private static bool $option_allow_empty_handlers = false;
 
     /**
-     * getRouter: Заменять конечный необязательный слэш на обязательный
-     *
-     * @var bool
-     */
-    private static bool $option_getroute_replace_optional_slash_to_mandatory = true;
-
-    /**
-     * getRouter: убирать ли опциональные группы?
-     *
-     * @var bool
-     */
-    private static bool $option_getroute_remove_optional_groups = true;
-
-    /**
      * getRouter: значение роута по-умолчанию (для ненайденных или пустых имён)
      *
      * @var string
@@ -332,8 +318,6 @@ class AppRouter implements AppRouterInterface
         self::$option_use_aliases = false;
         self::$option_collapse_slashes = false;
         self::$option_debug_backtrace_enable = true;
-        self::$option_getroute_replace_optional_slash_to_mandatory = true;
-        self::$option_getroute_remove_optional_groups = true;
         self::$option_getroute_default_value = '/';
         self::$option_getroute_throw_on_error = false;
 
@@ -775,8 +759,6 @@ class AppRouter implements AppRouterInterface
                 self::$stack_aliases,
                 self::$option_use_aliases,
                 self::$option_getroute_throw_on_error,
-                self::$option_getroute_replace_optional_slash_to_mandatory,
-                self::$option_getroute_remove_optional_groups,
                 self::$option_getroute_default_value
             );
         }
