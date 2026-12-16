@@ -241,6 +241,23 @@ $url = AppRouter::getRouter('blog.post', ['category' => 'news', 'slug' => 'hello
 
 Значения подставляются без интерпретации (не трактуются как regex-backreference).
 
+### `getRouter()` и `makeRouter()`
+
+- `getRouter()` — прежний regex-движок (BC).
+- `makeRouter()` — структурный генератор по распарсенным маршрутам FastRoute: корректно
+  обрабатывает вложенные и опциональные группы (`/user/{id}[/{action}]`) и валидирует
+  значения по regex плейсхолдера.
+
+Оба метода поддерживают `'*'`, пустое имя и `OPTION_DEFAULT_ROUTE`.
+
+Поведение при ошибках задаётся опцией `OPTION_GETROUTER_THROW_ON_ERROR`:
+
+- `false` (default) — мягкий режим: отсутствующие плейсхолдеры остаются в пути, значения
+  подставляются без валидации, неизвестное имя → `OPTION_DEFAULT_ROUTE`; дополнительные
+  данные (неиспользованные/отсутствующие параметры) логируются на уровне `debug`;
+- `true` — бросается `AppRouterUriGenerationException` (`getInfo()` содержит `reason`,
+  `route_name`, `route`, `missing`, `provided`, `parameter`, `value`, `pattern`).
+
 Использование в Smarty-шаблонах (требует регистрации класса):
 
 ```php
@@ -286,6 +303,7 @@ AppRouter::get('/user/{username}', function ($username) {...}, 'user.by_name');
 | `AppRouterNotFoundException` | 404 | маршрут не найден |
 | `AppRouterMethodNotAllowedException` | 405 | метод не разрешён для маршрута |
 | `AppRouterHandlerError` | 500 | ошибка обработчика (пустой, несуществующий класс/метод/функция) |
+| `AppRouterUriGenerationException` | 500 | ошибка генерации URI в `getRouter()`/`makeRouter()` при `OPTION_GETROUTER_THROW_ON_ERROR = true` |
 
 Все наследуются от `Arris\Exceptions\AppRouterException` (и `RuntimeException`).
 Кроме `getMessage()` доступны:
@@ -306,6 +324,7 @@ AppRouter::OPTION_ALLOW_EMPTY_HANDLERS    // разрешить пустые х�
 AppRouter::OPTION_DEFAULT_ROUTE           // значение getRouter() для пустых/ненайденных имён (default '/')
 AppRouter::OPTION_USE_ALIASES             // включить алиасы параметров (default false)
 AppRouter::OPTION_DEBUG_BACKTRACE         // собирать backtrace при регистрации роутов (default true)
+AppRouter::OPTION_GETROUTER_THROW_ON_ERROR // getRouter()/makeRouter(): бросать исключение при ошибке вместо мягкого режима (default false)
 
 AppRouter::setOption($name, $value);
 ```
@@ -415,7 +434,8 @@ try {
 | `addRoute($httpMethod, $route, $handler, $name = null)` | Произвольный(ые) метод(ы) |
 | `group($prefix, $namespace, $before, $after, $callback, $alias)` | Группа роутов |
 | `dispatch()` | Матчинг и выполнение текущего запроса |
-| `getRouter($name, $parts = [])` | Обратный роутинг |
+| `getRouter($name, $parts = [])` | Обратный роутинг (legacy regex-движок) |
+| `makeRouter($name, $parts = [])` | Обратный роутинг (структурный генератор по распарсенным маршрутам) |
 
 Вспомогательные:
 

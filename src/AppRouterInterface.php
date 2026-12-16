@@ -58,6 +58,8 @@ interface AppRouterInterface
      * - useAliases - использовать ли алиасы параметров (НЕТ)
      * - debugBacktrace - собирать ли backtrace при регистрации роутов (ДА);
      *   при выключении в `rule['backtrace']` пишется AppRouter::BACKTRACE_DISABLED_MESSAGE
+     * - getRouterThrowOnError - бросать ли исключение при ошибках генерации URI
+     *   в getRouter()/makeRouter() (НЕТ: мягкий режим с плейсхолдерами)
      *
      * @param string $name
      * @param null $value
@@ -226,6 +228,15 @@ interface AppRouterInterface
      * @return string|array
      */
     public static function getRouter(string $name = '', array $parts = []): array|string;
+
+    /**
+     * Генерация URI по имени маршрута структурным генератором (по распарсенным маршрутам).
+     *
+     * @param string $name - имя роута
+     * @param array $parts - массив замен именованных групп на параметры
+     * @return string|array
+     */
+    public static function makeRouter(string $name = '', array $parts = []): array|string;
 
     /**
      * Возвращает информацию о текущем роутинге

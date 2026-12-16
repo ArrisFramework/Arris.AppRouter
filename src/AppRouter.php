@@ -4,7 +4,9 @@ namespace Arris;
 
 use Arris\AppRouter\FastRoute\ConfigureRoutes;
 use Arris\AppRouter\FastRoute\Dispatcher;
+use Arris\AppRouter\GeneratedUri;
 use Arris\AppRouter\Helper;
+use Arris\AppRouter\RouteBuilder;
 use Arris\AppRouter\Stack;
 use Arris\Exceptions\AppRouterHandlerError;
 use Arris\Exceptions\AppRouterMethodNotAllowedException;
@@ -39,6 +41,7 @@ class AppRouter implements AppRouterInterface
     const OPTION_DEFAULT_ROUTE = 'getRouterDefaultValue';
     const OPTION_USE_ALIASES = 'useAliases';
     const OPTION_COLLAPSE_DOUBLE_SLASHES = 'collapseDoubleSlashes';
+    const OPTION_GETROUTER_THROW_ON_ERROR = 'getRouterThrowOnError';
 
     /**
      * Писать ли в каждое правило backtrace места регистрации (TRUE).
@@ -226,6 +229,25 @@ class AppRouter implements AppRouterInterface
     private static string $option_getroute_default_value = '/';
 
     /**
+     * getRouter/makeRouter: бросать исключение при ошибке генерации URI (FALSE — мягкий режим)
+     *
+     * @var bool
+     */
+    private static bool $option_getroute_throw_on_error = false;
+
+    /**
+     * Кэш распарсенных маршрутов для генерации URI (RouteBuilder).
+     *
+     * @var array<string, array>
+     */
+    private static array $routes_parsed = [];
+
+    /**
+     * Кэшированный RouteBuilder (сбрасывается при изменении маршрутов/алиасов/опций).
+     */
+    private static ?RouteBuilder $route_builder = null;
+
+    /**
      * Использовать ли механизм "алиасов"? (FALSE)
      *
      * @var bool
@@ -290,6 +312,8 @@ class AppRouter implements AppRouterInterface
         self::$dispatcher = null;
         self::$rules = [];
         self::$route_names = [];
+        self::$routes_parsed = [];
+        self::$route_builder = null;
         self::$routeInfo = null;
         self::$routeRule = [];
         self::$route_parts = [];
@@ -311,6 +335,7 @@ class AppRouter implements AppRouterInterface
         self::$option_getroute_replace_optional_slash_to_mandatory = true;
         self::$option_getroute_remove_optional_groups = true;
         self::$option_getroute_default_value = '/';
+        self::$option_getroute_throw_on_error = false;
 
         // $customDataSource - эмулятор $_SERVER как источника данных запроса (ключи массива
         // соответствуют $_SERVER: REQUEST_URI, REQUEST_METHOD). Позволяет запускать роутер
@@ -379,8 +404,11 @@ class AppRouter implements AppRouterInterface
             self::OPTION_USE_ALIASES            => self::$option_use_aliases            = (bool)$value,
             self::OPTION_COLLAPSE_DOUBLE_SLASHES=> self::$option_collapse_slashes       = (bool)$value,
             self::OPTION_DEBUG_BACKTRACE        => self::$option_debug_backtrace_enable = (bool)$value,
+            self::OPTION_GETROUTER_THROW_ON_ERROR => self::$option_getroute_throw_on_error = (bool)$value,
             default => null,
         };
+
+        self::$route_builder = null;
     }
 
     public static function setDefaultNamespace(string $namespace = ''):void
@@ -517,6 +545,7 @@ class AppRouter implements AppRouterInterface
 
         if ($name !== null) {
             self::$route_names[$name] = self::$current_prefix . $route;
+            self::$route_builder = null;
         }
 
         $key = self::getInternalRuleKey($httpMethod, $handler, $route);
@@ -693,50 +722,89 @@ class AppRouter implements AppRouterInterface
     }
 
 
+    /**
+     * Генерация URI по имени маршрута (legacy-режим, прежнее поведение getRouter()).
+     */
     public static function getRouter(string $name = '', array $parts = []): array|string
     {
+        return self::buildRouter('legacy', $name, $parts);
+    }
+
+    /**
+     * Генерация URI по имени маршрута (структурный режим по распарсенным маршрутам).
+     */
+    public static function makeRouter(string $name = '', array $parts = []): array|string
+    {
+        return self::buildRouter('modern', $name, $parts);
+    }
+
+    private static function buildRouter(string $kind, string $name, array $parts): array|string
+    {
+        $builder = self::routeBuilder();
+
         if ($name === '*') {
             $set = [];
-            foreach (self::$route_names as $routeName => $route) {
-                $set[ $routeName ] = self::getRouter($routeName, $parts);
+
+            foreach (array_keys(self::$route_names) as $routeName) {
+                $result = $kind === 'modern'
+                    ? $builder->build($routeName, $parts)
+                    : $builder->getLegacy($routeName, $parts);
+
+                self::logGeneratedUri($routeName, $result);
+                $set[$routeName] = $result->path;
             }
+
             return $set;
         }
 
-        if ($name === '') {
-            return self::$option_getroute_default_value;
+        $result = $kind === 'modern'
+            ? $builder->build($name, $parts)
+            : $builder->getLegacy($name, $parts);
+
+        self::logGeneratedUri($name, $result);
+
+        return $result->path;
+    }
+
+    private static function routeBuilder(): RouteBuilder
+    {
+        if (self::$route_builder === null) {
+            self::$route_builder = new RouteBuilder(
+                self::$route_names,
+                self::$routes_parsed,
+                self::$stack_aliases,
+                self::$option_use_aliases,
+                self::$option_getroute_throw_on_error,
+                self::$option_getroute_replace_optional_slash_to_mandatory,
+                self::$option_getroute_remove_optional_groups,
+                self::$option_getroute_default_value
+            );
         }
 
-        if (array_key_exists($name, self::$route_names)) {
-            $route = self::$route_names[ $name ];
+        return self::$route_builder;
+    }
 
-            // заменяем именованные группы-плейсхолдеры на переданные переменные
-            // через preg_replace_callback, чтобы значения с `$`/`\` не трактовались как backreference,
-            // а плейсхолдеры с регуляркой вида {name:regex} тоже заменялись
-            if (!empty($parts)) {
-                $route = preg_replace_callback(
-                    '~\[?\{([a-zA-Z_][a-zA-Z0-9_-]*)(?::[^}]*)?\}\]?~',
-                    static function (array $matches) use ($parts): string {
-                        return array_key_exists($matches[1], $parts) ? (string)$parts[$matches[1]] : $matches[0];
-                    },
-                    $route
-                );
-            }
-
-            // заменяем необязательный слэш в конце на обязательный
-            if (self::$option_getroute_replace_optional_slash_to_mandatory) {
-                $route = preg_replace('/\[\/]$/', '/', $route);
-            }
-
-            // убираем из роута необязательные группы
-            if (self::$option_getroute_remove_optional_groups) {
-                $route = preg_replace('/\[.+\]$/', '', $route);
-            }
-
-            return $route;
+    private static function logGeneratedUri(string $name, GeneratedUri $result): void
+    {
+        if ($result->unmatchedSubstitutions === [] && $result->missingParameters === []) {
+            return;
         }
 
-        return self::$option_getroute_default_value;
+        if (!isset(self::$logger)) {
+            return;
+        }
+
+        $context = ['route' => $name];
+
+        if ($result->unmatchedSubstitutions !== []) {
+            $context['unmatched'] = array_keys($result->unmatchedSubstitutions);
+        }
+
+        if ($result->missingParameters !== []) {
+            $context['missing'] = $result->missingParameters;
+        }
+
+        self::$logger->debug("Route URI generation for '{$name}'", $context);
     }
 
 
@@ -1112,6 +1180,10 @@ class AppRouter implements AppRouterInterface
         } elseif (!is_null($regexp)) {
             self::$stack_aliases[$name] = $regexp;
         }
+
+        // Алиасы влияют на распарсенные маршруты (регексы плейсхолдеров)
+        self::$routes_parsed = [];
+        self::$route_builder = null;
     }
 
     /**
