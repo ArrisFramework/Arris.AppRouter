@@ -259,4 +259,97 @@ class RouterUriGenerationTest extends AppRouterTestCase
 
         $this->assertSame('/user/{id}', AppRouter::makeRouter('user', []));
     }
+
+    public function testTrailingSlashPolicyAlways(): void
+    {
+        $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_TRAILING_SLASH, AppRouter::GETROUTER_TRAILING_SLASH_ALWAYS);
+
+        AppRouter::get('/', fn() => null, 'root');
+        AppRouter::get('/user/{id}', fn() => null, 'user');
+        AppRouter::get('/admin/users/', fn() => null, 'admin');
+        AppRouter::get('/add[/]', fn() => null, 'add');
+        AppRouter::get('/user/{id}[/{action}]', fn() => null, 'optional');
+
+        foreach (['getRouter', 'makeRouter'] as $method) {
+            $this->assertSame('/', AppRouter::$method('root'));
+            $this->assertSame('/user/42/', AppRouter::$method('user', ['id' => 42]));
+            $this->assertSame('/admin/users/', AppRouter::$method('admin'));
+            $this->assertSame('/add/', AppRouter::$method('add'));
+            $this->assertSame('/user/42/', AppRouter::$method('optional', ['id' => 42]));
+        }
+
+        $this->assertSame('/user/42/edit/', AppRouter::makeRouter('optional', ['id' => 42, 'action' => 'edit']));
+    }
+
+    public function testTrailingSlashPolicyNever(): void
+    {
+        $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_TRAILING_SLASH, AppRouter::GETROUTER_TRAILING_SLASH_NEVER);
+
+        AppRouter::get('/', fn() => null, 'root');
+        AppRouter::get('/user/{id}', fn() => null, 'user');
+        AppRouter::get('/admin/users/', fn() => null, 'admin');
+        AppRouter::get('/add[/]', fn() => null, 'add');
+        AppRouter::get('/user/{id}[/{action}]', fn() => null, 'optional');
+
+        foreach (['getRouter', 'makeRouter'] as $method) {
+            $this->assertSame('/', AppRouter::$method('root'));
+            $this->assertSame('/user/42', AppRouter::$method('user', ['id' => 42]));
+            $this->assertSame('/admin/users', AppRouter::$method('admin'));
+            $this->assertSame('/add', AppRouter::$method('add'));
+            $this->assertSame('/user/42', AppRouter::$method('optional', ['id' => 42]));
+        }
+
+        $this->assertSame('/user/42/edit', AppRouter::makeRouter('optional', ['id' => 42, 'action' => 'edit']));
+    }
+
+    public function testTrailingSlashPolicyInvalidValueFallsBackToAsIs(): void
+    {
+        $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_TRAILING_SLASH, 'invalid-policy');
+        AppRouter::get('/user/{id}', fn() => null, 'user');
+
+        $this->assertSame('/user/42', AppRouter::getRouter('user', ['id' => 42]));
+        $this->assertSame('/user/42', AppRouter::makeRouter('user', ['id' => 42]));
+    }
+
+    public function testTrailingSlashPolicyResetsOnInit(): void
+    {
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_TRAILING_SLASH, AppRouter::GETROUTER_TRAILING_SLASH_ALWAYS);
+
+        $this->setUpRouter();
+        AppRouter::get('/user/{id}', fn() => null, 'user');
+
+        $this->assertSame('/user/42', AppRouter::makeRouter('user', ['id' => 42]));
+    }
+
+    public function testTrailingSlashPolicyDoesNotAffectDefaultRoute(): void
+    {
+        $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_DEFAULT_ROUTE, '/fallback/');
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_TRAILING_SLASH, AppRouter::GETROUTER_TRAILING_SLASH_NEVER);
+
+        $this->assertSame('/fallback/', AppRouter::getRouter(''));
+        $this->assertSame('/fallback/', AppRouter::makeRouter('missing'));
+
+        AppRouter::setOption(AppRouter::OPTION_DEFAULT_ROUTE, '/fallback');
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_TRAILING_SLASH, AppRouter::GETROUTER_TRAILING_SLASH_ALWAYS);
+
+        $this->assertSame('/fallback', AppRouter::getRouter(''));
+        $this->assertSame('/fallback', AppRouter::makeRouter('missing'));
+    }
+
+    public function testTrailingSlashPolicyAppliedToWildcard(): void
+    {
+        $this->setUpRouter();
+        AppRouter::setOption(AppRouter::OPTION_GETROUTER_TRAILING_SLASH, AppRouter::GETROUTER_TRAILING_SLASH_ALWAYS);
+        AppRouter::get('/a/{id}', fn() => null, 'a');
+        AppRouter::get('/b/', fn() => null, 'b');
+
+        $expected = ['a' => '/a/1/', 'b' => '/b/'];
+
+        $this->assertSame($expected, AppRouter::getRouter('*', ['id' => 1]));
+        $this->assertSame($expected, AppRouter::makeRouter('*', ['id' => 1]));
+    }
 }

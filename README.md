@@ -258,6 +258,14 @@ $url = AppRouter::getRouter('blog.post', ['category' => 'news', 'slug' => 'hello
 - `true` — бросается `AppRouterUriGenerationException` (`getInfo()` содержит `reason`,
   `route_name`, `route`, `missing`, `provided`, `parameter`, `value`, `pattern`).
 
+Политика оконечного слэша задаётся опцией `OPTION_GETROUTER_TRAILING_SLASH`:
+
+- `as_is` (default) — как в маршруте/текущем поведении;
+- `always` — гарантировать `/` в конце (кроме корня `/`);
+- `never` — убрать оконечный `/` (корень `/` остаётся `/`).
+
+Политика применяется к сгенерированному пути (для обоих методов), но не к `OPTION_DEFAULT_ROUTE`.
+
 Использование в Smarty-шаблонах (требует регистрации класса):
 
 ```php
@@ -325,6 +333,7 @@ AppRouter::OPTION_DEFAULT_ROUTE           // значение getRouter() для
 AppRouter::OPTION_USE_ALIASES             // включить алиасы параметров (default false)
 AppRouter::OPTION_DEBUG_BACKTRACE         // собирать backtrace при регистрации роутов (default true)
 AppRouter::OPTION_GETROUTER_THROW_ON_ERROR // getRouter()/makeRouter(): бросать исключение при ошибке вместо мягкого режима (default false)
+AppRouter::OPTION_GETROUTER_TRAILING_SLASH // политика оконечного слэша: as_is|always|never (default as_is)
 
 AppRouter::setOption($name, $value);
 ```

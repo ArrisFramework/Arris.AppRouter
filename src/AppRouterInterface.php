@@ -60,6 +60,7 @@ interface AppRouterInterface
      *   при выключении в `rule['backtrace']` пишется AppRouter::BACKTRACE_DISABLED_MESSAGE
      * - getRouterThrowOnError - бросать ли исключение при ошибках генерации URI
      *   в getRouter()/makeRouter() (НЕТ: мягкий режим с плейсхолдерами)
+     * - getRouterTrailingSlash - политика оконечного слэша: as_is (default), always, never
      *
      * @param string $name
      * @param null $value

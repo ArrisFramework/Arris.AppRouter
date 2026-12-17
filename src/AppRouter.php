@@ -42,6 +42,11 @@ class AppRouter implements AppRouterInterface
     const OPTION_USE_ALIASES = 'useAliases';
     const OPTION_COLLAPSE_DOUBLE_SLASHES = 'collapseDoubleSlashes';
     const OPTION_GETROUTER_THROW_ON_ERROR = 'getRouterThrowOnError';
+    const OPTION_GETROUTER_TRAILING_SLASH = 'getRouterTrailingSlash';
+
+    const GETROUTER_TRAILING_SLASH_AS_IS = 'as_is';
+    const GETROUTER_TRAILING_SLASH_ALWAYS = 'always';
+    const GETROUTER_TRAILING_SLASH_NEVER = 'never';
 
     /**
      * Писать ли в каждое правило backtrace места регистрации (TRUE).
@@ -222,6 +227,13 @@ class AppRouter implements AppRouterInterface
     private static bool $option_getroute_throw_on_error = false;
 
     /**
+     * getRouter/makeRouter: политика оконечного слэша (as_is|always|never)
+     *
+     * @var string
+     */
+    private static string $option_getroute_trailing_slash = self::GETROUTER_TRAILING_SLASH_AS_IS;
+
+    /**
      * Кэш распарсенных маршрутов для генерации URI (RouteBuilder).
      *
      * @var array<string, array>
@@ -320,6 +332,7 @@ class AppRouter implements AppRouterInterface
         self::$option_debug_backtrace_enable = true;
         self::$option_getroute_default_value = '/';
         self::$option_getroute_throw_on_error = false;
+        self::$option_getroute_trailing_slash = self::GETROUTER_TRAILING_SLASH_AS_IS;
 
         // $customDataSource - эмулятор $_SERVER как источника данных запроса (ключи массива
         // соответствуют $_SERVER: REQUEST_URI, REQUEST_METHOD). Позволяет запускать роутер
@@ -389,10 +402,22 @@ class AppRouter implements AppRouterInterface
             self::OPTION_COLLAPSE_DOUBLE_SLASHES=> self::$option_collapse_slashes       = (bool)$value,
             self::OPTION_DEBUG_BACKTRACE        => self::$option_debug_backtrace_enable = (bool)$value,
             self::OPTION_GETROUTER_THROW_ON_ERROR => self::$option_getroute_throw_on_error = (bool)$value,
+            self::OPTION_GETROUTER_TRAILING_SLASH => self::$option_getroute_trailing_slash = self::normalizeTrailingSlashPolicy($value),
             default => null,
         };
 
         self::$route_builder = null;
+    }
+
+    private static function normalizeTrailingSlashPolicy(mixed $value): string
+    {
+        return \in_array($value, [
+            self::GETROUTER_TRAILING_SLASH_AS_IS,
+            self::GETROUTER_TRAILING_SLASH_ALWAYS,
+            self::GETROUTER_TRAILING_SLASH_NEVER,
+        ], true)
+            ? $value
+            : self::GETROUTER_TRAILING_SLASH_AS_IS;
     }
 
     public static function setDefaultNamespace(string $namespace = ''):void
@@ -759,7 +784,8 @@ class AppRouter implements AppRouterInterface
                 self::$stack_aliases,
                 self::$option_use_aliases,
                 self::$option_getroute_throw_on_error,
-                self::$option_getroute_default_value
+                self::$option_getroute_default_value,
+                self::$option_getroute_trailing_slash
             );
         }
 

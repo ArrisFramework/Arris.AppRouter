@@ -31,6 +31,8 @@ final class RouteBuilder
 
     private string $defaultRoute;
 
+    private string $trailingSlashPolicy;
+
     /**
      * @param array<string, string> $routeNames
      * @param array<string, array> $routesParsed
@@ -42,7 +44,8 @@ final class RouteBuilder
         array $aliases,
         bool $useAliases,
         bool $throwOnError,
-        string $defaultRoute
+        string $defaultRoute,
+        string $trailingSlashPolicy = 'as_is'
     ) {
         $this->routeNames = $routeNames;
         $this->routesParsed = &$routesParsed;
@@ -50,6 +53,7 @@ final class RouteBuilder
         $this->useAliases = $useAliases;
         $this->throwOnError = $throwOnError;
         $this->defaultRoute = $defaultRoute;
+        $this->trailingSlashPolicy = $trailingSlashPolicy;
     }
 
     /**
@@ -97,7 +101,11 @@ final class RouteBuilder
         $unmatched = array_diff_key($parts, $routePlaceholders);
         $missing = array_keys($this->placeholderNames($resultRoute));
 
-        return new GeneratedUri($resultRoute, $unmatched, $missing);
+        return new GeneratedUri(
+            $this->applyTrailingSlashPolicy($resultRoute),
+            $unmatched,
+            $missing
+        );
     }
 
     /**
@@ -137,7 +145,10 @@ final class RouteBuilder
 
             [$path, $used] = $this->generatePath($variant, $parts);
 
-            return new GeneratedUri($path, array_diff_key($parts, $used));
+            return new GeneratedUri(
+                $this->applyTrailingSlashPolicy($path),
+                array_diff_key($parts, $used)
+            );
         }
 
         if ($this->throwOnError) {
@@ -153,7 +164,7 @@ final class RouteBuilder
         [$path, $used] = $this->generatePathLenient($variant, $parts);
 
         return new GeneratedUri(
-            $path,
+            $this->applyTrailingSlashPolicy($path),
             array_diff_key($parts, $used),
             $this->missingParameters($variant, $parts)
         );
@@ -280,6 +291,15 @@ final class RouteBuilder
         }
 
         return $this->routesParsed[$effectiveRoute];
+    }
+
+    private function applyTrailingSlashPolicy(string $path): string
+    {
+        return match ($this->trailingSlashPolicy) {
+            'always' => $path === '/' || str_ends_with($path, '/') ? $path : $path . '/',
+            'never' => rtrim($path, '/') ?: '/',
+            default => $path,
+        };
     }
 
     private function applyAliases(string $route): string
